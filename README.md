@@ -1,4 +1,4 @@
-# MCHOSE 2.4G 电量托盘 · Rust 版
+# MCHOSE 2.4G 迈从鼠标电量托盘 · Rust 版
 
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4" alt="Windows 10/11">
