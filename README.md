@@ -1,6 +1,10 @@
 # MCHOSE 2.4G 迈从鼠标电量托盘 · Rust 版
 
 <p align="center">
+  <b>简体中文</b> | <a href="README.en.md">English</a>
+</p>
+
+<p align="center">
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4" alt="Windows 10/11">
   <img src="https://img.shields.io/badge/language-Rust-DEA584" alt="Rust">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT">

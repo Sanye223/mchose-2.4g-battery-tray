@@ -1,0 +1,132 @@
+# MCHOSE 2.4G Mouse Battery Tray · Rust Edition
+
+<p align="center">
+  <a href="README.md">简体中文</a> | <b>English</b>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4" alt="Windows 10/11">
+  <img src="https://img.shields.io/badge/language-Rust-DEA584" alt="Rust">
+  <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT">
+  <a href="https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest"><img src="https://img.shields.io/badge/release-v2.1.0-blue" alt="release v2.1.0"></a>
+  <img src="https://img.shields.io/badge/verified%20on-MCHOSE%20A7%20Pro-orange" alt="A7 Pro">
+</p>
+
+A Windows tray utility that needs no vendor suite: it keeps your MCHOSE wireless mouse battery level in the notification area, and also supports switching DPI profiles, starting with Windows and viewing a day-by-day battery history. All communication goes through the vendor-defined HID channel of the official firmware, so there is no need to install MCHOSE M HUB.
+
+**v2.1.0 is a Rust rewrite**: a single ~0.90 MiB exe with no Python or VC runtime dependency. Configuration and battery history are fully compatible with the previous Python version and reuse the data under `%APPDATA%\MchoseBattery`.
+
+<p align="center">
+  <img src="rust/docs/panel.png" width="330" alt="Battery panel">
+  &nbsp;&nbsp;
+  <img src="rust/docs/menu.png" width="330" alt="Modern context menu">
+</p>
+<p align="center">
+  <img src="rust/docs/history.png" width="450" alt="Battery history window">
+</p>
+
+## 📦 Download
+
+Download `MCHOSE-Battery-Tray-v2.1.0.exe` from [Releases](https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest) and double-click to run. The app makes no network connections; data is stored only under `%APPDATA%\MchoseBattery`.
+
+> The old Python version (v1.0.x) is still available in earlier Releases. The current main branch is the Rust rewrite.
+
+## ✨ What's new in v2.1.0
+
+- **A brand-new modern context menu**: a custom-drawn layered window with rounded corners and soft shadows, vector icons, hover highlights, switches and check marks, and submenus; it supports arrow keys, Enter and Esc. The "Diagnose device" menu item was removed (the `--scan` CLI is still available for troubleshooting).
+- **A brand-new battery history window**: frameless and rounded, with a custom title bar (drag / edge resize / minimize / maximize / close), overview cards, a latest-drop banner, a day-grouped list with row hover and a scrollbar; it adapts to the system light/dark theme.
+- **Corrected statistics**:
+  - **Charges** = charge cycles: one "charge → first drop after unplugging" counts as 1; the +1% steps within the same charge session are not counted again.
+  - **Cycles** = total discharged percentage ÷ 100: every accumulated 100% of discharge counts as 1 cycle.
+  - Top cards = Total changes / Charges / Cycles.
+- **UI polish**: removed the large title from the history window and tightened the column headers and day-group spacing so more records fit on screen.
+
+## 🧩 Features
+
+**Battery & panel**
+
+- Four tray icon styles: mouse, battery, number and ring; automatically contrasts with dark/light taskbars and turns red at low battery.
+- Tooltip: device name, battery level, charging state, current DPI, connection mode and update time.
+- Left-click panel: frameless and rounded, screenshot blur plus a translucent overlay for an "acrylic" look, a large battery reading, status badge, progress bar, update time and last drop time.
+
+**DPI & settings**
+
+- Six DPI profiles in the context menu (defaults: 400 / 800 / 1600 / 3200 / 6400 / 26000), with automatic read-back verification after writing; supported over both USB and 2.4G.
+- Refresh interval from 30 seconds to 10 minutes; automatically switches to 10-second fast polling while charging over cable.
+- Low battery threshold (10%–40% adjustable) and start with Windows (HKCU Run).
+
+**Battery history**
+
+- One record per 1% change, timestamps to the second; day-grouped view with weekday and daily stats; can be cleared.
+- Supported controls: mouse wheel, scrollbar drag, arrow keys / PageUp / PageDown / Home / End, and Esc to close.
+- History dirty-data filtering, confirmation on large jumps and silent baseline updates for large gaps — the same logic as the previous version.
+
+**Other**
+
+- Single-instance mutex, automatic tray icon recreation after Explorer restarts, Per-Monitor V2 DPI awareness.
+- Compatible with `%APPDATA%\MchoseBattery\tray.json`, `history.json` and `tray.log`.
+- Protocol reverse-engineering notes: [rust/docs/PROTOCOL.md](rust/docs/PROTOCOL.md) (Chinese).
+
+## 🚀 Usage
+
+| Action | What it does |
+|---|---|
+| **Left-click** the tray icon | Show / hide the battery panel |
+| **Right-click → 打开面板 / 立即刷新** | Open the panel / refresh the battery without left-clicking |
+| **Right-click → 电量记录…** | Open the new battery history window |
+| **Right-click → DPI 档位** | Switch DPI profile (the radio check mark shows the active one) |
+| **Right-click → 刷新间隔** | 30 s / 1 / 2 / 5 / 10 min |
+| **Right-click → 低电量阈值** | 10%–40%; the icon turns red below the threshold |
+| **Right-click → 图标样式** | Mouse / Battery / Number / Ring |
+| **Right-click → 开机自启** | Write to the HKCU Run key (current user only) |
+
+Command-line options (for troubleshooting):
+
+```bat
+MCHOSE-Battery-Tray-v2.1.0.exe --cli          :: read battery once and exit
+MCHOSE-Battery-Tray-v2.1.0.exe --panel        :: start and open the panel
+MCHOSE-Battery-Tray-v2.1.0.exe --history      :: start and open the battery history window
+MCHOSE-Battery-Tray-v2.1.0.exe --menu         :: start and open the context menu
+MCHOSE-Battery-Tray-v2.1.0.exe --scan         :: list candidate HID interfaces and raw replies
+MCHOSE-Battery-Tray-v2.1.0.exe --dpi          :: read DPI configuration
+MCHOSE-Battery-Tray-v2.1.0.exe --set-dpi N    :: switch to profile N (0-5)
+MCHOSE-Battery-Tray-v2.1.0.exe --version      :: print the version
+```
+
+## 🗂 Data location
+
+All data lives under `%APPDATA%\MchoseBattery\`:
+
+| File | Contents |
+|---|---|
+| `tray.json` | Settings (interval / threshold / style / autostart) |
+| `history.json` | Battery change history |
+| `tray.log` | Runtime log (read failures, DPI switch results, etc.) |
+| `crash.log` | Rust panic log (if any) |
+
+## 🔨 Build from source
+
+Requirements: Windows 10/11 x64, Rust stable (MSVC toolchain) and the Windows SDK (`rc.exe`).
+
+```powershell
+cd rust
+cargo build --release
+```
+
+The output is `rust/target/release/mchose-battery-tray.exe`. You can also run `rust\build.cmd` to build and copy it to `dist\` in one step. See [rust/README.md](rust/README.md) for details, source layout and verification notes (Chinese).
+
+## 🧪 Compatibility
+
+| Device | Status |
+|---|---|
+| MCHOSE A7 Pro (PAW3395, 2.4G + wired) | ✅ Fully verified (battery / history / DPI / charging switch) |
+| Other MCHOSE A7 / A5 series | Same protocol family, expected to work; feedback welcome |
+
+## 🙏 Credits
+
+- [marsuyone/mchose-battery-tray](https://github.com/marsuyone/mchose-battery-tray) — the starting point of this project; the A7 battery protocol (`0x11` + `0x06`, 65-byte XOR frames) comes from its reverse engineering of MCHOSE's official web driver.
+- [FerrisPulse](https://github.com/Ferris-echo/FerrisPulse) — configuration-channel framework and A5 V2 protocol reference.
+
+## License
+
+[MIT](LICENSE) © 2026
