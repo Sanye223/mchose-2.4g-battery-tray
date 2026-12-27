@@ -1,0 +1,130 @@
+# 2.4G 电量托盘 · Rust 版
+
+这是「2.4G 电量托盘」的 Rust 重写版（v2.1.0），当前主分支只保留 Rust 实现。
+旧的 Python 版仍可从 v1.x 的 Git 标签与 [历史 Release](https://github.com/Sanye223/mchose-2.4g-battery-tray/releases) 获取。
+
+当前版本：**v2.1.0**
+
+- 发布文件：[GitHub Releases](https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest)（`MCHOSE-Battery-Tray-v2.1.0.exe`）
+- 体积：约 **0.90 MiB**（单文件、静态 CRT，不依赖 Python / VC 运行库）
+- 界面预览：[面板](docs/panel.png) · [右键菜单](docs/menu.png) · [DPI 子菜单](docs/menu_submenu.png) · [电量记录窗口](docs/history.png) · [浅色记录窗口](docs/history_light.png)
+
+## 已完成的功能
+
+- 托盘图标四种样式：鼠标、电池、数字、圆环；深浅色任务栏自动反色，低电量变红
+- 左键面板：无边框圆角、截屏模糊 + 半透明蒙层的「亚克力」观感、大号电量、状态标签、进度条、充电角标、更新时间和最近掉电时间
+- 面板交互：关闭按钮 / 立即刷新按钮 / 悬停反馈 / Esc / 点击别处自动收起 / 120ms 淡入
+- 右键现代菜单（自绘分层窗口）：圆角 + 柔和阴影、矢量图标、悬停高亮、开关与选中勾选、子菜单、方向键/回车/Esc 键盘导航；包含打开面板、立即刷新、电量记录…、DPI 档位（6 档）、刷新间隔、低电量阈值、图标样式、开机自启、退出。原「诊断设备」菜单项已移除（排查仍可用 `--scan`）
+- 悬停提示（Tooltip）：设备名、电量、充电状态、当前 DPI（XY）、连接方式、更新时间
+- 电量读取：与 Python 版相同的 MCHOSE 0x11 Feature Report 协议，候选接口放宽 + 快扫 + 深扫，兼容有线/充电链路
+- 电量记录窗口（v2.1 重新设计）：无边框圆角、自绘标题栏（拖动、边缘缩放、最小化/最大化/关闭）、概览卡片、最近掉电条、按天分组列表（行悬停、细滚动条）、清空确认、Esc 关闭
+- 概览统计口径：**总变化** = 记录条数；**充电次数** = 充电周期数（一次「充电 → 拔线后第一次掉电」记 1 次，同一轮充电的 +1% 不重复计）；**循环次数** = 累计掉电百分比 ÷ 100（每累计耗电 100% 记 1 次），旁边显示累计耗电百分比
+- 历史脏数据过滤、跳变二次确认、大跨度静默更新基准等逻辑，与 Python 版逐条对应
+- DPI 配置：30 秒缓存刷新；菜单显示各档位；写入后自动读回校验（0x12 / 0x67 读、0x40 写）
+- 配置/历史兼容：直接复用 `%APPDATA%\MchoseBattery\tray.json`、`history.json`（JSON 字段和取值兼容）
+- 单实例互斥量、开机自启（HKCU Run）、Win11 托盘图标常驻（NotifyIconSettings IsPromoted）
+- 日志：继续写 `%APPDATA%\MchoseBattery\tray.log`（200 KB 轮转）；panic 写 `crash.log`
+- Per-Monitor V2 DPI 感知（清单 + API 双保险）：2K@125% 下文字/图标/截图/面板坐标均按物理像素 1:1
+- 纯 Win32 托盘窗口：支持资源管理器重启后的 `TaskbarCreated` 重新注册
+
+## 命令行
+
+```text
+mchose-battery-tray.exe                启动托盘
+mchose-battery-tray.exe --panel        启动并直接打开面板
+mchose-battery-tray.exe --history      启动并直接打开电量记录窗口
+mchose-battery-tray.exe --menu         启动并直接打开右键菜单
+mchose-battery-tray.exe --cli          打印一次电量后退出
+mchose-battery-tray.exe --scan         打印候选 HID 接口和原始回包（诊断用）
+mchose-battery-tray.exe --dpi          读取并打印 DPI 配置
+mchose-battery-tray.exe --set-dpi N    切换到第 N 档（0-5），写回并校验
+mchose-battery-tray.exe --interval N   本次运行使用 N 秒刷新间隔（不写入配置）
+mchose-battery-tray.exe --version      显示版本
+```
+
+说明：发布版是 GUI 子系统程序，`--cli` 等输出在重定向/管道下可用；直接在部分终端里
+调用 GUI 子系统 exe 时，终端可能不等待进程结束。排查请用 `cmd /c`、重定向或直接在
+PowerShell 里传给管道。
+
+## 旧数据与迁移
+
+- 旧 Python 版源码、`tkpy` / `tkvenv`、PyInstaller 构建目录、依赖 whl、备份、旧 exe 和旧截图均已从工作区清理（仍可在 v1.x 标签中查看）。
+- `%APPDATA%\MchoseBattery` 下的 `tray.json`、`history.json`、`tray.log` 保留，Rust 版直接使用，历史记录不丢。
+- 原 Python 版写入的 `HKCU\…\Run\MchoseBatteryTray` 自启项已改为指向本工作区的 Rust exe。
+- Win11 托盘常驻项按 exe 路径记录；Rust 版首次运行会自动把自己设为常驻显示。
+- 单实例互斥量沿用 `MchoseBatteryTray_SingleInstance_v1`。
+
+## 相对原 Python 版的差异
+
+- 历史窗口的文本不支持鼠标选区/Ctrl+C 复制（Python 的 Tk Text 支持）；但支持滚轮、滚动条拖动、
+  PageUp/PageDown/Home/End / Esc，以及拖动标题栏、拖拽边缘缩放。
+- Python 的 tkinter 面板/历史窗口由 Tk 绘制；Rust 版改为 Win32 分层窗口 + tiny-skia 自绘 +
+  GDI 文字。字体族和字重保持一致（Microsoft YaHei UI / Segoe UI / Segoe Fluent Icons），但
+  个别像素级间距与 Tk 版略有差别；右键菜单和记录窗口标题栏为自绘的现代样式。
+- 历史窗口的滚动条是自绘的（无上下箭头按钮）。
+- Rust 版附加了几个排查参数：`--history`、`--menu`、`--scan`、`--dpi`、`--set-dpi`、`--version`、`--help`。
+
+## 构建
+
+环境要求：Windows 10/11 x64、Rust stable（MSVC 工具链）、Windows SDK（`rc.exe`）。
+`build.rs` 会自动在 Windows Kits 目录里找 `rc.exe`（也可用环境变量 `RC_EXE` 指定）。
+
+```powershell
+cd rust
+cargo build --release
+```
+
+产物：`rust/target/release/mchose-battery-tray.exe`。复制到 `dist\2.4G电量托盘-Rust.exe`
+就是发布文件名；也可以运行 `build.cmd`（或 `powershell -ExecutionPolicy Bypass -File build.ps1`）
+一步完成。Windows 默认可能禁止直接运行 `.ps1`，所以同时提供了 `.cmd` 入口。
+
+`.cargo/config.toml` 启用了 `+crt-static`，运行时不依赖 `VCRUNTIME140.dll`。
+资源脚本 `assets/app.rc` 嵌入 app.ico、PerMonitorV2 清单和版本信息。
+
+界面预览（`png-tools` 特性，离屏渲染，不需要真实托盘）：
+
+```powershell
+cargo run --features png-tools -- --preview-ui .\ui-preview
+```
+
+## 源码结构
+
+| 文件 | 职责 |
+|---|---|
+| `src/main.rs` | 入口、CLI、单实例互斥量、日志/panic 钩子 |
+| `src/app.rs` | 托盘宿主窗口、菜单命令处理、轮询调度、状态机、电量变化记录 |
+| `src/menu.rs` | 现代自绘右键菜单（布局、绘制、子菜单、悬停/键盘交互） |
+| `src/hid.rs` | SetupAPI + HID 原生枚举，电量/DPI 协议（对照 `mchose_hid.py`） |
+| `src/gfx.rs` | tiny-skia 图形、GDI 文字蒙版、四种托盘图标、模糊、缩放 |
+| `src/panel.rs` | 面板窗口、亚克力背景、交互与计时器 |
+| `src/history_ui.rs` | 电量记录窗口（自绘标题栏/卡片/列表、滚动、统计、清空） |
+| `src/preview.rs` | `png-tools` 下的离屏界面预览与开发截屏 |
+| `src/config.rs` | `tray.json` / `history.json` 兼容读写及过滤常量 |
+| `src/win_util.rs` | DPI、HICON、屏幕抓取、分层窗口、自启、主题、托盘常驻 |
+| `src/util.rs` | 数据目录、时间、日志、宽字符工具 |
+| `assets/` | app.ico、app.manifest、app.rc（版本/图标/清单） |
+
+## 已做的验证（2026-12-27，本机 2K@125%）
+
+- `cargo test`：16 项全过（原有 8 项 + 自绘菜单布局/命中/导航 4 项 + 充电周期/循环次数 4 项）
+- 真机 MCHOSE A7 Pro（VID 0x5253 / PID 0x1021）：`--cli` 读到 `93%`；`--dpi` 读到两路都是档位 1、
+  X/Y 六档 400/800/1600/3200/6400/26000；`--set-dpi 1` 写回并校验成功；`--scan` 与 Python 版逐接口一致
+- 面板：启动/弹出/关闭按钮/立即刷新/刷新中…/Esc/悬停/淡入 均已截图验证；
+  `--panel` 在 2K@125% 的位置为物理像素 `(2092,1067)`、大小 `450×295`
+- 右键菜单：`--menu`/托盘消息实际弹出并截屏核对；悬停展开子菜单（DPI/阈值）、键盘方向键 + 回车切换刷新间隔、
+  点击「打开面板」、Esc 关闭均已验证
+- 电量记录窗口：实际窗口 650×825（520×660@125%）渲染；行悬停、滚轮、最小化/最大化/还原/关闭、
+  Esc、四边与四角命中测试（可拖拽缩放）均验证；最大化后内容限宽居中
+- 新统计口径：本机当前 573 条记录 → 充电次数 `10`、循环次数 `3`（累计耗电 `361%`）
+- 托盘图标：`Shell_NotifyIconGetRect` 返回有效矩形；各种图标样式和深浅任务栏配色对照过 Python 版
+- 内存（Release，面板打开，125% 缩放）：Working Set 约 19 MB；私有内存约 4.3 MB
+- 单文件 exe：约 0.90 MiB（942,080 字节）
+
+## 已知限制 / 后续可做
+
+- 未做代码签名（Python 版也没有），SmartScreen 首次运行可能提示未知发行者。
+- 未实现 Python 版的 faulthandler 级线程堆栈转储；Rust panic 会写 `crash.log`。
+- 外设只针对已逆向验证的迈从 A7 Pro 协议做了回归；其他型号沿用同一套 VID/USAGE 策略但未在本机验证。
+- 历史文本的鼠标框选复制、滚动条上下箭头属于未迁移的小交互。
+- 自绘菜单/窗口目前只跟随系统深浅色（`SystemUsesLightTheme`），未适配高对比度主题。
+- 没有自动化 UI 测试框架；目前界面回归靠 `--preview-ui` 离屏预览 + 实际窗口截图 + Win32 消息脚本。
