@@ -13,12 +13,13 @@
 | 项目 | 值 |
 |---|---|
 | 版本 | v2.3.0 |
-| 主分支 HEAD | 见 `git log -1`（`release: v2.3.0 — …` 及其后的文档提交） |
+| 主分支 HEAD | `136c69a`（`release: v2.3.0 — 鼠标识别不到？引导窗口与菜单高亮优化`）及其后的文档提交（以 `git log -1` 为准） |
 | 远程 | https://github.com/Sanye223/mchose-2.4g-battery-tray （`origin`，`main`） |
-| 标签 | `v2.3.0`（附注标签 annotated tag），已推送；v2.2.2 及更早标签不要改动 |
-| Release | https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/tag/v2.3.0 （非 draft、非 prerelease，已设为 latest） |
+| 标签 | `v2.3.0`（附注标签 annotated tag，标签对象 `e4b4f5c`，指向 `136c69a`），已推送；v2.2.2 及更早标签不要改动 |
+| Release | https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/tag/v2.3.0 （非 draft、非 prerelease，已设为 latest；release id `501565909`） |
 | 发布附件 | `MCHOSE-Battery-Tray-v2.3.0.exe`，**978,432 字节** |
 | SHA-256 | `a6a5c1c35b65ff6428666a1c2e5fe38cd1bb8ed9f048f1d41717e48289ecdfac` |
+| 发布附件验证 | 已重新下载发布附件：978,432 字节，SHA-256 与上一致；附件 id `961275273` |
 | 本地运行文件 | `dist\2.4G电量托盘-Rust.exe`，与发布附件同哈希，正在运行（PID 28256，v2.3.0） |
 
 本地工作目录：`C:\Users\22386\Desktop\2.4G电量托盘`。
