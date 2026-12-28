@@ -1,20 +1,20 @@
 # 2.4G 电量托盘 · Rust 版
 
-这是「2.4G 电量托盘」的 Rust 重写版（v2.2.1），当前主分支只保留 Rust 实现。
+这是「2.4G 电量托盘」的 Rust 重写版（v2.2.2），当前主分支只保留 Rust 实现。
 旧的 Python 版仍可从 v1.x 的 Git 标签与 [历史 Release](https://github.com/Sanye223/mchose-2.4g-battery-tray/releases) 获取。
 
-当前版本：**v2.2.1**
+当前版本：**v2.2.2**
 
-- 发布文件：[GitHub Releases](https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest)（`MCHOSE-Battery-Tray-v2.2.1.exe`）
-- 体积：约 **0.90 MiB**（单文件、静态 CRT，不依赖 Python / VC 运行库）
-- 界面预览：[面板](docs/panel.png) · [右键菜单](docs/menu.png) · [DPI 子菜单](docs/menu_submenu.png) · [电量记录窗口](docs/history.png) · [浅色记录窗口](docs/history_light.png)
+- 发布文件：[GitHub Releases](https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest)（`MCHOSE-Battery-Tray-v2.2.2.exe`）
+- 体积：约 **0.91 MiB**（单文件、静态 CRT，不依赖 Python / VC 运行库）
+- 界面预览：[面板](docs/panel.png) · [右键菜单](docs/menu.png) · [DPI 子菜单](docs/menu_submenu.png) · [电量记录窗口](docs/history.png) · [浅色记录窗口](docs/history_light.png) · [关于窗口](docs/about.png)
 
 ## 已完成的功能
 
 - 托盘图标四种样式：鼠标、电池、数字、圆环；深浅色任务栏自动反色，低电量变红
 - 左键面板：无边框圆角、截屏模糊 + 半透明蒙层的「亚克力」观感、大号电量、状态标签、进度条、充电角标、更新时间和最近掉电时间
 - 面板交互：关闭按钮 / 立即刷新按钮 / 悬停反馈 / Esc / 点击别处自动收起 / 120ms 淡入
-- 右键现代菜单（自绘分层窗口，320px 宽、32px 行高、14px 标签）：圆角 + 柔和阴影、矢量图标、悬停高亮、开关与选中勾选、子菜单、方向键/回车/Esc 键盘导航；包含打开面板、立即刷新、电量记录…、DPI 档位（6 档）、刷新间隔、低电量阈值、图标样式、开机自启、退出。原「诊断设备」菜单项已移除（排查仍可用 `--scan`）
+- 右键现代菜单（自绘分层窗口，320px 宽、32px 行高、14px 标签）：圆角 + 柔和阴影、矢量图标、悬停高亮、开关与选中勾选、子菜单、方向键/回车/Esc 键盘导航；包含打开面板、立即刷新、电量记录…、DPI 档位（6 档）、刷新间隔、低电量阈值、图标样式、开机自启、关于、退出。原「诊断设备」菜单项已移除（排查仍可用 `--scan`）
 - 悬停提示（Tooltip）：设备名、电量、充电状态、当前 DPI（XY）、连接方式、更新时间
 - 电量读取：与 Python 版相同的 MCHOSE 0x11 Feature Report 协议，候选接口放宽 + 快扫 + 深扫，兼容有线/充电链路
 - 电量记录窗口（v2.1 重新设计，v2.2 放大字号）：无边框圆角、自绘标题栏（拖动、边缘缩放、最小化/最大化/关闭）、概览卡片、最近掉电条、按天分组列表（行悬停、细滚动条）、清空确认、Esc 关闭
@@ -27,6 +27,8 @@
 - Per-Monitor V2 DPI 感知（清单 + API 双保险）：2K@125% 下文字/图标/截图/面板坐标均按物理像素 1:1
 - 文字渲染：GDI ClearType 子像素抗锯齿（逐通道混合，支持半透明面板），并提高次要文字颜色对比度；效果对比见 [整窗对比](docs/font_compare_full.png) / [3× 放大对比](docs/font_compare_zoom.png)
 - 纯 Win32 托盘窗口：支持资源管理器重启后的 `TaskbarCreated` 重新注册
+- 点击交互（v2.2.2）：菜单项、菜单外点击 / 右键关闭、面板的关闭与立即刷新按钮、电量记录窗口的最小化 / 最大化 / 关闭 / 清空按钮及滚动条翻页都在鼠标松开时触发；按下后移开再松开不会触发。滚动条滑块仍为按下开始拖动、松开结束
+- 关于窗口（v2.2.2）：右键菜单底部「关于」项，左上角为满电鼠标图标，显示程序名、版本号（来自 `CARGO_PKG_VERSION`）、简介与「发布仓库：GitHub.com」链接（MIT License · © 2026 Sanye233 署名）；点击链接用 `ShellExecuteW` 以默认浏览器打开；「关闭」按钮 / Esc 关闭，同样松开鼠标才触发；跟随系统深浅色
 
 ## 命令行
 
@@ -95,6 +97,7 @@ cargo run --features png-tools -- --preview-ui .\ui-preview
 | `src/main.rs` | 入口、CLI、单实例互斥量、日志/panic 钩子 |
 | `src/app.rs` | 托盘宿主窗口、菜单命令处理、轮询调度、状态机、电量变化记录 |
 | `src/menu.rs` | 现代自绘右键菜单（布局、绘制、子菜单、悬停/键盘交互） |
+| `src/about.rs` | 关于窗口（版本号、简介、GitHub 链接、自绘深浅色） |
 | `src/hid.rs` | SetupAPI + HID 原生枚举，电量/DPI 协议（对照 `mchose_hid.py`） |
 | `src/gfx.rs` | tiny-skia 图形、GDI 文字蒙版、四种托盘图标、模糊、缩放 |
 | `src/panel.rs` | 面板窗口、亚克力背景、交互与计时器 |
@@ -105,9 +108,9 @@ cargo run --features png-tools -- --preview-ui .\ui-preview
 | `src/util.rs` | 数据目录、时间、日志、宽字符工具 |
 | `assets/` | app.ico、app.manifest、app.rc（版本/图标/清单） |
 
-## 已做的验证（2026-12-28，本机 2K@125%）
+## 已做的验证（2026-12-29，本机 2K@125%）
 
-- `cargo test`：18 项全过（原有 8 项 + 自绘菜单布局/命中/导航 4 项 + 充电周期/循环次数 4 项 + ClearType 子像素混合 2 项）
+- `cargo test`：23 项全过（新增：菜单命中/松开触发 2 项、电量记录窗口松开触发 1 项、面板按钮松开触发 1 项、关于窗口松开触发 1 项）
 - 真机 MCHOSE A7 Pro（VID 0x5253 / PID 0x1021）：`--cli` 读到 `93%`；`--dpi` 读到两路都是档位 1、
   X/Y 六档 400/800/1600/3200/6400/26000；`--set-dpi 1` 写回并校验成功；`--scan` 与 Python 版逐接口一致
 - 面板：启动/弹出/关闭按钮/立即刷新/刷新中…/Esc/悬停/淡入 均已截图验证；
@@ -119,9 +122,11 @@ cargo run --features png-tools -- --preview-ui .\ui-preview
 - 新统计口径：本机当前 575 条记录 → 充电次数 `10`、循环次数 `3`（累计耗电 `363%`）
 - 字体清晰度：GDI ClearType 子像素渲染（逐通道混合）+ 次要文字对比度提升；真实窗口 650×825 截图核对，改前 / 改后对比见 [整窗](docs/font_compare_full.png) / [3× 放大](docs/font_compare_zoom.png)
 - 光标修复（v2.2.1）：菜单、面板、记录窗口首次显示并激活后明确设置箭头光标并处理 `WM_SETCURSOR`，同时清理系统启动反馈；隔离实例实测首次打开菜单后光标为普通箭头、菜单无卡顿
+- 松开触发（v2.2.2）：隔离实例用 Win32 消息验证——菜单项按下不打开面板、松开后打开；菜单外部点击与右键关闭、面板关闭按钮、电量记录窗口标题栏关闭按钮均为按下后不触发、松开后执行
+- 关于窗口（v2.2.2）：隔离实例从右键菜单「关于」打开，窗口 475×343@125%，实机截图见 [关于窗口](docs/about.png)；链接显示「发布仓库：GitHub.com」，按下「关闭」按钮后仍显示、松开后销毁；版本号显示 `v2.2.2`
 - 托盘图标：`Shell_NotifyIconGetRect` 返回有效矩形；各种图标样式和深浅任务栏配色对照过 Python 版
 - 内存（Release，面板打开，125% 缩放）：Working Set 约 19 MB；私有内存约 4.3 MB
-- 单文件 exe：约 0.90 MiB（943,616 字节，v2.2.1）
+- 单文件 exe：约 0.91 MiB（954,880 字节，v2.2.2）
 
 ## 已知限制 / 后续可做
 

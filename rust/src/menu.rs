@@ -16,14 +16,14 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     PostMessageW, PostQuitMessage, RegisterClassExW, SetCursor, SetForegroundWindow, SetWindowPos,
     ShowWindow, TranslateMessage, HWND_TOPMOST, IDC_ARROW, MSG, SWP_NOMOVE, SWP_NOSIZE, SW_SHOW,
     WA_INACTIVE, WM_ACTIVATE, WM_CAPTURECHANGED, WM_CLOSE, WM_ERASEBKGND, WM_KEYDOWN,
-    WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NULL, WM_PAINT,
-    WM_RBUTTONDOWN, WM_SETCURSOR, WM_SYSKEYDOWN, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_TOOLWINDOW,
-    WS_EX_TOPMOST, WS_POPUP,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL,
+    WM_NULL, WM_PAINT, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETCURSOR, WM_SYSKEYDOWN, WNDCLASSEXW,
+    WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 
 use crate::app::{
-    app_mut, App, CMD_AUTOSTART, CMD_DPI_BASE, CMD_HISTORY, CMD_INTERVAL_BASE, CMD_LOW_BASE,
-    CMD_PANEL, CMD_QUIT, CMD_REFRESH, CMD_STYLE_BASE,
+    app_mut, App, CMD_ABOUT, CMD_AUTOSTART, CMD_DPI_BASE, CMD_HISTORY, CMD_INTERVAL_BASE,
+    CMD_LOW_BASE, CMD_PANEL, CMD_QUIT, CMD_REFRESH, CMD_STYLE_BASE,
 };
 use crate::config;
 use crate::gfx::{self, RgbaImage};
@@ -76,6 +76,7 @@ pub enum MenuIcon {
     Battery,
     Swatch,
     Power,
+    Info,
     Exit,
 }
 
@@ -186,6 +187,8 @@ pub struct MenuState {
     pub anchor: (i32, i32),
     pub command: u32,
     pub got_activate: bool,
+    /// 鼠标左键按下时命中的菜单项；松开且仍在同一项上时才执行命令。
+    pub pressed: Option<MenuHit>,
 }
 
 impl MenuState {
@@ -203,7 +206,54 @@ impl MenuState {
             anchor: (0, 0),
             command: 0,
             got_activate: false,
+            pressed: None,
         }
+    }
+}
+
+/// 鼠标位置对应的菜单命中结果。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MenuHit {
+    Main(usize),
+    Sub(usize),
+    Separator,
+    None,
+}
+
+/// 根据当前布局与激活的子菜单计算命中的菜单行。
+fn hit_menu(
+    model: &MenuModel,
+    layout: &MenuLayout,
+    active_sub: Option<usize>,
+    x: i32,
+    y: i32,
+) -> MenuHit {
+    if let Some(i) = hit_rect(&layout.row_rects, x, y) {
+        return match model.rows.get(i).map(|r| &r.kind) {
+            Some(MenuRowKind::Item(_)) => MenuHit::Main(i),
+            Some(MenuRowKind::Separator) => MenuHit::Separator,
+            None => MenuHit::None,
+        };
+    }
+    if let Some(i) = hit_rect(&layout.sub_row_rects, x, y) {
+        let row = active_sub
+            .and_then(|s| model.subs.get(s))
+            .and_then(|sub| sub.rows.get(i));
+        return match row.map(|r| &r.kind) {
+            Some(MenuRowKind::Item(_)) => MenuHit::Sub(i),
+            Some(MenuRowKind::Separator) => MenuHit::Separator,
+            None => MenuHit::None,
+        };
+    }
+    MenuHit::None
+}
+
+/// 松开鼠标时，只有按下与松开落在同一菜单项上才返回要执行的目标。
+fn release_target(pressed: Option<MenuHit>, released: MenuHit) -> Option<MenuHit> {
+    match (pressed, released) {
+        (Some(MenuHit::Main(a)), MenuHit::Main(b)) if a == b => Some(MenuHit::Main(a)),
+        (Some(MenuHit::Sub(a)), MenuHit::Sub(b)) if a == b => Some(MenuHit::Sub(a)),
+        _ => None,
     }
 }
 
@@ -652,6 +702,13 @@ pub(crate) fn draw_menu_icon(pm: &mut Pixmap, icon: MenuIcon, cx: f32, cy: f32, 
                 gfx::stroke_path(pm, &path, color, sw, LineCap::Round, LineJoin::Round);
             }
             gfx::draw_line(pm, cx, cy - 6.6 * u, cx, cy - 0.8 * u, color, sw);
+        }
+        MenuIcon::Info => {
+            if let Some(path) = gfx::circle_path(cx, cy, 6.2 * u) {
+                gfx::stroke_path(pm, &path, color, sw, LineCap::Round, LineJoin::Round);
+            }
+            gfx::fill_circle(pm, cx, cy - 3.2 * u, 1.05 * u, color);
+            gfx::draw_line(pm, cx, cy - 0.8 * u, cx, cy + 3.6 * u, color, sw);
         }
         MenuIcon::Exit => {
             let mut pb = PathBuilder::new();
@@ -1147,6 +1204,10 @@ impl App {
         rows.push(MenuRow::item(autostart));
 
         rows.push(MenuRow::separator());
+        let mut about = MenuItem::new("关于", MenuIcon::Info);
+        about.hint = format!("v{}", env!("CARGO_PKG_VERSION"));
+        about.cmd = Some(CMD_ABOUT);
+        rows.push(MenuRow::item(about));
         let mut quit = MenuItem::new("退出", MenuIcon::Exit);
         quit.danger = true;
         quit.cmd = Some(CMD_QUIT);
@@ -1413,17 +1474,37 @@ impl App {
         }
     }
 
-    fn menu_click(&mut self, x: i32, y: i32) {
-        let (main_hit, sub_hit) = {
-            let l = &self.menu.layout;
-            (hit_rect(&l.row_rects, x, y), hit_rect(&l.sub_row_rects, x, y))
+    fn menu_hit_at(&self, x: i32, y: i32) -> MenuHit {
+        let Some(model) = self.menu.model.as_ref() else {
+            return MenuHit::None;
         };
-        if let Some(i) = main_hit {
-            self.menu_activate_main(i);
-        } else if let Some(i) = sub_hit {
-            self.menu_activate_sub(i);
-        } else {
+        hit_menu(model, &self.menu.layout, self.menu.active_sub, x, y)
+    }
+
+    /// 鼠标左键按下：只记录按下的目标，等松开时再执行或关闭。
+    fn menu_press(&mut self, x: i32, y: i32) {
+        match self.menu_hit_at(x, y) {
+            MenuHit::Main(i) => self.menu.pressed = Some(MenuHit::Main(i)),
+            MenuHit::Sub(i) => self.menu.pressed = Some(MenuHit::Sub(i)),
+            MenuHit::Separator => self.menu.pressed = None,
+            // 点在菜单内容之外：记下“待关闭”，松开左键时再关闭菜单。
+            MenuHit::None => self.menu.pressed = Some(MenuHit::None),
+        }
+    }
+
+    /// 鼠标左键松开：按下与松开在同一项上才执行该项命令；
+    /// 在菜单外按下后松开则关闭菜单。
+    fn menu_release(&mut self, x: i32, y: i32) {
+        let pressed = self.menu.pressed.take();
+        if pressed == Some(MenuHit::None) {
             self.menu_close();
+            return;
+        }
+        let released = self.menu_hit_at(x, y);
+        match release_target(pressed, released) {
+            Some(MenuHit::Main(i)) => self.menu_activate_main(i),
+            Some(MenuHit::Sub(i)) => self.menu_activate_sub(i),
+            _ => {}
         }
     }
 
@@ -1562,10 +1643,17 @@ impl App {
             WM_LBUTTONDOWN => {
                 let x = (lparam & 0xFFFF) as i16 as i32;
                 let y = ((lparam >> 16) & 0xFFFF) as i16 as i32;
-                self.menu_click(x, y);
+                self.menu_press(x, y);
                 0
             }
-            WM_RBUTTONDOWN | WM_MBUTTONDOWN => {
+            WM_LBUTTONUP => {
+                let x = (lparam & 0xFFFF) as i16 as i32;
+                let y = ((lparam >> 16) & 0xFFFF) as i16 as i32;
+                self.menu_release(x, y);
+                0
+            }
+            WM_RBUTTONDOWN | WM_MBUTTONDOWN => 0,
+            WM_RBUTTONUP | WM_MBUTTONUP => {
                 self.menu_close();
                 0
             }
@@ -1768,5 +1856,56 @@ mod tests {
         assert_eq!(step_item(&model.rows, Some(3), -1), Some(1));
         assert_eq!(step_item(&model.rows, Some(4), 1), Some(4));
         assert_eq!(step_item(&model.rows, Some(0), -1), Some(0));
+    }
+
+    #[test]
+    fn menu_hit_identifies_items_separators_and_blank_area() {
+        let model = simple_model(true); // [打开面板, 立即刷新, sep, 图标样式, 退出]
+        let l = layout_menu(&model, (100, 100), 1.0, None, [0, 0, 1200, 900]);
+        let first = l.row_rects[0];
+        assert_eq!(
+            hit_menu(&model, &l, None, first.x0 + 4, first.y0 + 4),
+            MenuHit::Main(0)
+        );
+        let sep = l.row_rects[2];
+        assert_eq!(
+            hit_menu(&model, &l, None, sep.x0 + 4, sep.y0 + 2),
+            MenuHit::Separator
+        );
+        assert_eq!(
+            hit_menu(&model, &l, None, l.win_w + 10, l.win_h + 10),
+            MenuHit::None
+        );
+
+        // 子菜单行只有在其对应子菜单处于激活状态时才能命中。
+        let open = layout_menu(&model, (100, 100), 1.0, Some(0), [0, 0, 1200, 900]);
+        assert!(open.sub.is_some());
+        let sr = open.sub_row_rects[0];
+        assert_eq!(
+            hit_menu(&model, &open, Some(0), sr.x0 + 4, sr.y0 + 4),
+            MenuHit::Sub(0)
+        );
+    }
+
+    #[test]
+    fn menu_item_activates_only_on_release_on_same_item() {
+        // 左键按下本身不执行命令。
+        assert_eq!(release_target(None, MenuHit::Main(0)), None);
+        // 按下与松开在同一项：执行。
+        assert_eq!(
+            release_target(Some(MenuHit::Main(0)), MenuHit::Main(0)),
+            Some(MenuHit::Main(0))
+        );
+        assert_eq!(
+            release_target(Some(MenuHit::Sub(1)), MenuHit::Sub(1)),
+            Some(MenuHit::Sub(1))
+        );
+        // 松开到别的项、分隔线或菜单外：不执行。
+        assert_eq!(release_target(Some(MenuHit::Main(0)), MenuHit::Main(1)), None);
+        assert_eq!(release_target(Some(MenuHit::Main(0)), MenuHit::Sub(0)), None);
+        assert_eq!(release_target(Some(MenuHit::Main(0)), MenuHit::Separator), None);
+        assert_eq!(release_target(Some(MenuHit::Sub(0)), MenuHit::Main(0)), None);
+        assert_eq!(release_target(Some(MenuHit::Sub(0)), MenuHit::None), None);
+        assert_eq!(release_target(Some(MenuHit::Separator), MenuHit::Separator), None);
     }
 }

@@ -21,6 +21,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::config::{self, Config, HistoryEntry, MAX_HISTORY, MAX_JUMP, RECORD_MAX_DELTA};
+use crate::about::AboutState;
 use crate::gfx;
 use crate::hid::{self, BatteryResult, DpiConfig};
 use crate::history_ui::HistoryState;
@@ -46,6 +47,7 @@ pub(crate) const CMD_INTERVAL_BASE: u32 = 120;
 pub(crate) const CMD_LOW_BASE: u32 = 130;
 pub(crate) const CMD_STYLE_BASE: u32 = 140;
 pub(crate) const CMD_AUTOSTART: u32 = 150;
+pub(crate) const CMD_ABOUT: u32 = 160;
 pub(crate) const CMD_QUIT: u32 = 170;
 
 static APP_PTR: AtomicPtr<App> = AtomicPtr::new(ptr::null_mut());
@@ -103,6 +105,7 @@ pub struct App {
     pub panel: PanelState,
     pub hist: HistoryState,
     pub menu: MenuState,
+    pub about: AboutState,
 
     pub tray_hwnd: HWND,
     pub tray_icon: isize,
@@ -167,6 +170,7 @@ impl App {
             panel: PanelState::new(),
             hist: HistoryState::new(),
             menu: MenuState::new(),
+            about: AboutState::new(),
             tray_hwnd: 0,
             tray_icon: 0,
             tray_added: false,
@@ -199,6 +203,7 @@ impl App {
         crate::panel::register_panel_class(hinst);
         crate::history_ui::register_history_class(hinst);
         crate::menu::register_menu_class(hinst);
+        crate::about::register_about_class(hinst);
         self.taskbar_created_msg =
             unsafe { RegisterWindowMessageW(util::wide("TaskbarCreated").as_ptr()) };
 
@@ -755,6 +760,9 @@ impl App {
             if self.panel.visible {
                 self.panel_on_worker_update();
             }
+            if self.about.hwnd != 0 {
+                self.about_invalidate();
+            }
         }
     }
 
@@ -780,6 +788,7 @@ impl App {
             CMD_AUTOSTART => {
                 win_util::set_autostart(!win_util::autostart_enabled());
             }
+            CMD_ABOUT => self.about_open(),
             CMD_QUIT => self.quit(),
             c if (CMD_DPI_BASE..CMD_DPI_BASE + 6).contains(&c) => {
                 self.set_dpi_stage_async((c - CMD_DPI_BASE) as i32);
@@ -859,6 +868,7 @@ impl App {
         self.stopping = true;
         self.panel_destroy();
         self.history_close();
+        self.about_close();
         if self.tray_hwnd != 0 {
             unsafe {
                 DestroyWindow(self.tray_hwnd);

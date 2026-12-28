@@ -33,6 +33,15 @@ const HOVER_NONE: u8 = 0;
 const HOVER_CLOSE: u8 = 1;
 const HOVER_REFRESH: u8 = 2;
 
+/// 只有按下和松开都在同一个按钮上才触发该按钮。
+fn button_release_target(pressed: u8, released: u8) -> u8 {
+    if pressed != HOVER_NONE && pressed == released {
+        pressed
+    } else {
+        HOVER_NONE
+    }
+}
+
 const WM_MOUSELEAVE: u32 = 0x02A3;
 const TME_LEAVE: u32 = 0x0000_0002;
 const WA_INACTIVE: u16 = 0;
@@ -103,6 +112,8 @@ pub struct PanelState {
     pub size: (i32, i32),
     pub k: f32,
     pub hover: u8,
+    /// 鼠标左键按下时命中的按钮；松开且仍在同一按钮上时才执行。
+    pub pressed: u8,
     pub refreshing: bool,
     pub btn_close: (i32, i32, i32, i32),
     pub btn_refresh: (i32, i32, i32, i32),
@@ -121,6 +132,7 @@ impl PanelState {
             size: (0, 0),
             k: 1.0,
             hover: HOVER_NONE,
+            pressed: HOVER_NONE,
             refreshing: false,
             btn_close: (0, 0, 0, 0),
             btn_refresh: (0, 0, 0, 0),
@@ -192,6 +204,7 @@ impl App {
     fn panel_hide(&mut self) {
         self.panel.visible = false;
         self.panel.hover = HOVER_NONE;
+        self.panel.pressed = HOVER_NONE;
         if self.panel.hwnd != 0 {
             unsafe {
                 KillTimer(self.panel.hwnd, TIMER_FADE);
@@ -214,6 +227,8 @@ impl App {
         }
         self.panel.hwnd = 0;
         self.panel.visible = false;
+        self.panel.hover = HOVER_NONE;
+        self.panel.pressed = HOVER_NONE;
         self.panel.base_bgra.clear();
         self.panel.backdrop_raw = None;
     }
@@ -234,6 +249,7 @@ impl App {
         self.panel.pos = (x, y);
         self.panel.size = (w, h);
         self.panel.hover = HOVER_NONE;
+        self.panel.pressed = HOVER_NONE;
         self.panel.fade_step = 0;
 
         let mut backdrop = win_util::capture_rect(x, y, w, h);
@@ -763,13 +779,23 @@ impl App {
                 0
             }
             WM_MOUSELEAVE => {
+                self.panel.pressed = HOVER_NONE;
                 self.panel_set_hover(HOVER_NONE);
                 0
             }
             windows_sys::Win32::UI::WindowsAndMessaging::WM_LBUTTONDOWN => {
                 let x = (lparam & 0xFFFF) as i16 as i32;
                 let y = ((lparam >> 16) & 0xFFFF) as i16 as i32;
-                match self.panel_hit(x, y) {
+                // 按下时只记录目标按钮，松开在同一按钮上时才执行。
+                self.panel.pressed = self.panel_hit(x, y);
+                0
+            }
+            windows_sys::Win32::UI::WindowsAndMessaging::WM_LBUTTONUP => {
+                let x = (lparam & 0xFFFF) as i16 as i32;
+                let y = ((lparam >> 16) & 0xFFFF) as i16 as i32;
+                let pressed = std::mem::replace(&mut self.panel.pressed, HOVER_NONE);
+                let target = button_release_target(pressed, self.panel_hit(x, y));
+                match target {
                     HOVER_CLOSE => self.panel_hide(),
                     HOVER_REFRESH => {
                         self.panel.refreshing = true;
@@ -801,6 +827,24 @@ impl App {
             }
             _ => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn panel_button_actions_wait_for_release_on_same_button() {
+        // 按下与松开在同一按钮上：触发。
+        assert_eq!(button_release_target(HOVER_CLOSE, HOVER_CLOSE), HOVER_CLOSE);
+        assert_eq!(button_release_target(HOVER_REFRESH, HOVER_REFRESH), HOVER_REFRESH);
+        // 按下后移到别的按钮或空白处再松开：不触发。
+        assert_eq!(button_release_target(HOVER_CLOSE, HOVER_REFRESH), HOVER_NONE);
+        assert_eq!(button_release_target(HOVER_REFRESH, HOVER_NONE), HOVER_NONE);
+        // 没有按下（例如按下发生在窗外）：松开不触发。
+        assert_eq!(button_release_target(HOVER_NONE, HOVER_CLOSE), HOVER_NONE);
+        assert_eq!(button_release_target(HOVER_NONE, HOVER_NONE), HOVER_NONE);
     }
 }
 

@@ -53,6 +53,19 @@ const HOVER_CLOSE: u8 = 2;
 const HOVER_MIN: u8 = 3;
 const HOVER_MAX: u8 = 4;
 const HOVER_TITLE_CLOSE: u8 = 5;
+/// 滚动条上/下翻页（与按钮共用“按下的目标”编号，但不参与悬停高亮）。
+const PRESS_SCROLL_UP: u8 = 6;
+const PRESS_SCROLL_DOWN: u8 = 7;
+const PRESS_THUMB: u8 = 8;
+
+/// 只有按下和松开都落在同一个目标上才触发。
+fn release_activates(pressed: u8, released: u8) -> u8 {
+    if pressed != HOVER_NONE && pressed == released {
+        pressed
+    } else {
+        HOVER_NONE
+    }
+}
 
 pub struct HistoryState {
     pub hwnd: HWND,
@@ -62,6 +75,8 @@ pub struct HistoryState {
     pub content_h: f32,
     pub view_h: f32,
     pub hover_btn: u8,
+    /// 鼠标左键按下时命中的目标；松开且仍在同一目标上时才执行。
+    pub pressed: u8,
     pub hover_row: Option<usize>,
     pub btn_clear: (i32, i32, i32, i32),
     pub btn_close: (i32, i32, i32, i32),
@@ -87,6 +102,7 @@ impl HistoryState {
             content_h: 0.0,
             view_h: 0.0,
             hover_btn: HOVER_NONE,
+            pressed: HOVER_NONE,
             hover_row: None,
             btn_clear: (0, 0, 0, 0),
             btn_close: (0, 0, 0, 0),
@@ -439,6 +455,7 @@ impl App {
         }
         self.hist.dragging = false;
         self.hist.hover_btn = HOVER_NONE;
+        self.hist.pressed = HOVER_NONE;
         self.hist.hover_row = None;
         self.hist.scroll = 0.0;
         self.history_fill();
@@ -461,6 +478,7 @@ impl App {
         self.hist.icon = 0;
         self.hist.dragging = false;
         self.hist.hover_btn = HOVER_NONE;
+        self.hist.pressed = HOVER_NONE;
         self.hist.hover_row = None;
         self.hist.scroll = 0.0;
         self.hist.row_rects.clear();
@@ -1360,6 +1378,36 @@ impl App {
         HTCLIENT as LRESULT
     }
 
+    /// 左键按下/松开时的目标：标题栏按钮、清空/关闭按钮，或滚动条滑块/翻页区。
+    fn history_mouse_target(&self, x: i32, y: i32) -> u8 {
+        if is_inside(self.hist.btn_min, x, y) {
+            return HOVER_MIN;
+        }
+        if is_inside(self.hist.btn_max, x, y) {
+            return HOVER_MAX;
+        }
+        if is_inside(self.hist.btn_title_close, x, y) {
+            return HOVER_TITLE_CLOSE;
+        }
+        if is_inside(self.hist.btn_clear, x, y) {
+            return HOVER_CLEAR;
+        }
+        if is_inside(self.hist.btn_close, x, y) {
+            return HOVER_CLOSE;
+        }
+        if self.history_scroll_max() > 0.0 && is_inside(self.hist.scrollbar_rect, x, y) {
+            if is_inside(self.hist.thumb_rect, x, y) {
+                return PRESS_THUMB;
+            }
+            return if y < self.hist.thumb_rect.1 {
+                PRESS_SCROLL_UP
+            } else {
+                PRESS_SCROLL_DOWN
+            };
+        }
+        HOVER_NONE
+    }
+
     fn history_handle_message(
         &mut self,
         hwnd: HWND,
@@ -1488,6 +1536,7 @@ impl App {
                 0
             }
             WM_MOUSELEAVE => {
+                self.hist.pressed = HOVER_NONE;
                 if !self.hist.dragging && (self.hist.hover_btn != HOVER_NONE || self.hist.hover_row.is_some())
                 {
                     self.hist.hover_btn = HOVER_NONE;
@@ -1499,48 +1548,56 @@ impl App {
             WM_LBUTTONDOWN => {
                 let x = (lparam & 0xFFFF) as i16 as i32;
                 let y = ((lparam >> 16) & 0xFFFF) as i16 as i32;
-                if is_inside(self.hist.btn_min, x, y) {
+                let target = self.history_mouse_target(x, y);
+                if target == PRESS_THUMB {
+                    // 拖动滑块需要按住即时响应，按下即开始拖动，松开时结束。
+                    self.hist.pressed = HOVER_NONE;
+                    self.hist.dragging = true;
+                    self.hist.drag_offset = y - self.hist.thumb_rect.1;
                     unsafe {
-                        ShowWindow(hwnd, SW_MINIMIZE);
+                        SetCapture(hwnd);
                     }
-                } else if is_inside(self.hist.btn_max, x, y) {
-                    let z = unsafe { IsZoomed(hwnd) } != 0;
-                    unsafe {
-                        ShowWindow(hwnd, if z { SW_RESTORE } else { SW_MAXIMIZE });
-                    }
-                } else if is_inside(self.hist.btn_title_close, x, y) {
-                    self.history_close();
-                } else if is_inside(self.hist.btn_clear, x, y) {
-                    self.history_clear_confirm();
-                } else if is_inside(self.hist.btn_close, x, y) {
-                    self.history_close();
-                } else if is_inside(self.hist.scrollbar_rect, x, y)
-                    && self.history_scroll_max() > 0.0
-                {
-                    if is_inside(self.hist.thumb_rect, x, y) {
-                        self.hist.dragging = true;
-                        self.hist.drag_offset = y - self.hist.thumb_rect.1;
-                        unsafe {
-                            SetCapture(hwnd);
-                        }
-                    } else if y < self.hist.thumb_rect.1 {
-                        self.hist.scroll = (self.hist.scroll - self.hist.view_h).max(0.0);
-                        self.history_invalidate();
-                    } else {
-                        let max = self.history_scroll_max();
-                        self.hist.scroll = (self.hist.scroll + self.hist.view_h).min(max);
-                        self.history_invalidate();
-                    }
+                } else {
+                    // 按钮与滚动条翻页：按下只记录目标，松开在同一目标上时才执行。
+                    self.hist.pressed = target;
                 }
                 0
             }
             WM_LBUTTONUP => {
+                let x = (lparam & 0xFFFF) as i16 as i32;
+                let y = ((lparam >> 16) & 0xFFFF) as i16 as i32;
                 if self.hist.dragging {
                     self.hist.dragging = false;
                     unsafe {
                         ReleaseCapture();
                     }
                     self.history_invalidate();
+                } else {
+                    let pressed = std::mem::replace(&mut self.hist.pressed, HOVER_NONE);
+                    let target = release_activates(pressed, self.history_mouse_target(x, y));
+                    match target {
+                        HOVER_MIN => unsafe {
+                            ShowWindow(hwnd, SW_MINIMIZE);
+                        },
+                        HOVER_MAX => {
+                            let z = unsafe { IsZoomed(hwnd) } != 0;
+                            unsafe {
+                                ShowWindow(hwnd, if z { SW_RESTORE } else { SW_MAXIMIZE });
+                            }
+                        }
+                        HOVER_TITLE_CLOSE | HOVER_CLOSE => self.history_close(),
+                        HOVER_CLEAR => self.history_clear_confirm(),
+                        PRESS_SCROLL_UP => {
+                            self.hist.scroll = (self.hist.scroll - self.hist.view_h).max(0.0);
+                            self.history_invalidate();
+                        }
+                        PRESS_SCROLL_DOWN => {
+                            let max = self.history_scroll_max();
+                            self.hist.scroll = (self.hist.scroll + self.hist.view_h).min(max);
+                            self.history_invalidate();
+                        }
+                        _ => {}
+                    }
                 }
                 0
             }
@@ -1736,5 +1793,24 @@ mod tests {
         }
         assert_eq!(discharged_percent(&rows), 100);
         assert_eq!(discharged_percent(&rows) / 100, 1);
+    }
+
+    #[test]
+    fn history_actions_wait_for_release_on_same_target() {
+        // 按下与松开在同一按钮/滚动条翻页区上：触发。
+        assert_eq!(release_activates(HOVER_CLOSE, HOVER_CLOSE), HOVER_CLOSE);
+        assert_eq!(release_activates(HOVER_TITLE_CLOSE, HOVER_TITLE_CLOSE), HOVER_TITLE_CLOSE);
+        assert_eq!(release_activates(HOVER_CLEAR, HOVER_CLEAR), HOVER_CLEAR);
+        assert_eq!(release_activates(HOVER_MIN, HOVER_MIN), HOVER_MIN);
+        assert_eq!(release_activates(HOVER_MAX, HOVER_MAX), HOVER_MAX);
+        assert_eq!(release_activates(PRESS_SCROLL_UP, PRESS_SCROLL_UP), PRESS_SCROLL_UP);
+        assert_eq!(release_activates(PRESS_SCROLL_DOWN, PRESS_SCROLL_DOWN), PRESS_SCROLL_DOWN);
+        // 按下后移到别的目标、滑块或窗口外再松开：不触发。
+        assert_eq!(release_activates(HOVER_CLOSE, HOVER_CLEAR), HOVER_NONE);
+        assert_eq!(release_activates(HOVER_CLOSE, PRESS_THUMB), HOVER_NONE);
+        assert_eq!(release_activates(HOVER_CLOSE, HOVER_NONE), HOVER_NONE);
+        assert_eq!(release_activates(PRESS_SCROLL_UP, PRESS_SCROLL_DOWN), HOVER_NONE);
+        // 没有在本窗口按下就直接松开：不触发。
+        assert_eq!(release_activates(HOVER_NONE, HOVER_CLOSE), HOVER_NONE);
     }
 }
