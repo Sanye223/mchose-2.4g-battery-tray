@@ -6,7 +6,7 @@
 
 ## 一句话现状
 
-**v2.2.2 已发布**，代码、文档、GitHub Release 和本地运行程序均为 2.2.2，没有已知的阻塞问题。最近的改动是新增「关于」窗口、统一署名为 Sanye233，并把自绘界面的点击操作改为松开鼠标时触发。
+**v2.2.2 已发布**，代码、文档、GitHub Release 和本地运行程序均为 2.2.2，没有已知的阻塞问题。最近的改动是新增「关于」窗口，并把自绘界面的点击操作改为松开鼠标时触发。
 
 ## 当前发布状态
 
@@ -34,7 +34,7 @@
   - `rust/src/about.rs`：关闭按钮与仓库链接同样是松开同一目标才触发。
   - `rust/src/app.rs`：托盘左键 / 右键原本就是 `WM_LBUTTONUP` / `WM_RBUTTONUP`，未改。鼠标滚轮、系统标题栏拖动和系统 MessageBox（清空确认）保持系统行为。
 - **关于窗口**（新增 `rust/src/about.rs`）：右键菜单分隔线后、退出前新增「关于」项，右侧显示 `v2.2.2`（命令 `CMD_ABOUT = 160`）。窗口为 WS_POPUP + 自绘，跟随系统深浅色；左上角是**满电鼠标图标**（`mouse_photo(..., Some(100))`，与菜单头部同一套），显示程序名、版本（`CARGO_PKG_VERSION`）、两行简介、可点击的「发布仓库：GitHub.com」（`ShellExecuteW("open", GITHUB_URL)` 用默认浏览器打开）、`MIT License · © 2026 Sanye233` 与「关闭」按钮；Esc 关闭。标题 16px 粗体、正文 / 按钮 14px（与右键菜单项字号对齐），@125% 客户区 475×343。
-- **署名**：关于窗口、根目录中英文 README、`rust/README.md` 与 `rust/assets/app.rc` 的 `LegalCopyright`（`Copyright (C) 2026 Sanye233`）已更新。根目录和 `rust/` 下的 `LICENSE` 文件仍为上游历史署名 `Copyright (c) 2026 Ferris-echo`，未改；如需修改先征询用户。
+- `LICENSE` 文件仍为上游历史版权信息，未改；如需修改先征询用户。
 - **截图与文档**：`rust/docs/menu.png` 重新生成（含「关于 v2.2.2」）；`rust/docs/about.png` 为本机实机截图（含「发布仓库：GitHub.com」与满电图标）。版本号 `2.2.2` 已同步到 `rust/Cargo.toml`、`rust/Cargo.lock`、`rust/assets/app.rc`（文件 / 产品版本 `2.2.2.0`）、两份根 README（徽章、下载名、CLI 示例、更新日志）与 `rust/README.md`。
 
 v2.2.1 的光标修复与 v2.2.0 及更早的内容（自绘现代菜单、电量记录窗口、统计口径、ClearType 字体优化、双语 README）仍在，不要回退。完整版本历史见 `git log` 与 GitHub Releases。

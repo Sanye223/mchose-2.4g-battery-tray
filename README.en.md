@@ -36,7 +36,6 @@ Download `MCHOSE-Battery-Tray-v2.2.2.exe` from [Releases](https://github.com/San
 ## ✨ What's new in v2.2.2
 
 - **New "About" window**: the bottom of the context menu now has an 关于 item (with the version on the right). It shows the app name, version, a short description and a clickable "发布仓库：GitHub.com" link that opens in your default browser; close it with the 关闭 button or Esc.
-- **Attribution**: the About window footer and READMEs credit Sanye233, and the copyright metadata in the executable's version resource is updated accordingly.
 - **Click actions now fire on mouse release**: context-menu items (打开面板, 电量记录…, etc.), dismissing the menu by clicking outside or right-clicking, the panel's close / 立即刷新 buttons, the history window's minimize / maximize / close / clear buttons, and scrollbar paging now all act when the left mouse button is released. Pressing and then moving to another item, blank space or outside the window before releasing cancels the action. Dragging the scrollbar thumb still starts on press and ends on release.
 
 ## ✨ What's new in v2.2.1
