@@ -255,7 +255,7 @@ impl App {
         }
     }
 
-    fn about_open_github(&self) {
+    pub(crate) fn about_open_github(&self) {
         let url = util::wide(GITHUB_URL);
         let op = util::wide("open");
         let r = unsafe {

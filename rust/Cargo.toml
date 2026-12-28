@@ -1,6 +1,6 @@
 [package]
 name = "mchose-battery-tray"
-version = "2.2.2"
+version = "2.3.0"
 edition = "2021"
 build = "build.rs"
 description = "MCHOSE 2.4G battery tray (Rust rewrite)"
@@ -18,6 +18,9 @@ windows-sys = { version = "0.52", features = [
     "Win32_System_LibraryLoader",
     "Win32_System_IO",
     "Win32_System_Console",
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
     "Win32_System_Registry",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",

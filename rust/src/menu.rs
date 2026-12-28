@@ -4,7 +4,7 @@
 use std::mem::size_of;
 use std::ptr;
 
-use tiny_skia::{LineCap, LineJoin, PathBuilder, Pixmap};
+use tiny_skia::{IntSize, LineCap, LineJoin, PathBuilder, Pixmap, PixmapPaint, Transform};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
@@ -12,18 +12,19 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, BringWindowToTop, CreateWindowExW, DefWindowProcW, DestroyWindow,
-    DispatchMessageW, GetCursorPos, GetForegroundWindow, GetMessageW, IsWindow, LoadCursorW,
-    PostMessageW, PostQuitMessage, RegisterClassExW, SetCursor, SetForegroundWindow, SetWindowPos,
-    ShowWindow, TranslateMessage, HWND_TOPMOST, IDC_ARROW, MSG, SWP_NOMOVE, SWP_NOSIZE, SW_SHOW,
-    WA_INACTIVE, WM_ACTIVATE, WM_CAPTURECHANGED, WM_CLOSE, WM_ERASEBKGND, WM_KEYDOWN,
+    DispatchMessageW, GetCursorPos, GetForegroundWindow, GetMessageW, IsWindow, KillTimer,
+    LoadCursorW, PostMessageW, PostQuitMessage, RegisterClassExW, SetCursor, SetForegroundWindow,
+    SetTimer, SetWindowPos, ShowWindow, TranslateMessage, HWND_TOPMOST, IDC_ARROW, MSG,
+    SWP_NOMOVE, SWP_NOSIZE, SW_SHOW, WA_INACTIVE, WM_ACTIVATE, WM_CAPTURECHANGED, WM_CLOSE,
+    WM_ERASEBKGND, WM_KEYDOWN,
     WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL,
-    WM_NULL, WM_PAINT, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETCURSOR, WM_SYSKEYDOWN, WNDCLASSEXW,
-    WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    WM_NULL, WM_PAINT, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETCURSOR, WM_SYSKEYDOWN, WM_TIMER,
+    WNDCLASSEXW, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 
 use crate::app::{
     app_mut, App, CMD_ABOUT, CMD_AUTOSTART, CMD_DPI_BASE, CMD_HISTORY, CMD_INTERVAL_BASE,
-    CMD_LOW_BASE, CMD_PANEL, CMD_QUIT, CMD_REFRESH, CMD_STYLE_BASE,
+    CMD_LOW_BASE, CMD_PANEL, CMD_QUIT, CMD_REFRESH, CMD_STYLE_BASE, CMD_TROUBLESHOOT,
 };
 use crate::config;
 use crate::gfx::{self, RgbaImage};
@@ -31,6 +32,8 @@ use crate::util;
 use crate::win_util;
 
 const MENU_CLASS: &str = "MchoseBatteryTray.Rust.Menu.v1";
+/// 菜单窗口的空闲预热定时器：逐块预生成子菜单阴影，不阻塞鼠标输入。
+const TIMER_PREWARM: usize = 1;
 
 // ---- 尺寸（逻辑像素，乘以 DPI 缩放） ----
 const MENU_W: f32 = 320.0;
@@ -77,6 +80,7 @@ pub enum MenuIcon {
     Swatch,
     Power,
     Info,
+    Help,
     Exit,
 }
 
@@ -146,6 +150,7 @@ pub struct SubMenu {
     pub rows: Vec<MenuRow>,
 }
 
+#[derive(Clone)]
 pub struct MenuHeader {
     pub device: String,
     pub subtitle: String,
@@ -155,6 +160,7 @@ pub struct MenuHeader {
     pub low: bool,
 }
 
+#[derive(Clone)]
 pub struct MenuModel {
     pub header: MenuHeader,
     pub rows: Vec<MenuRow>,
@@ -174,6 +180,87 @@ pub struct MenuLayout {
     pub sub_row_rects: Vec<Rect>,
 }
 
+/// 整窗底图的键：布局、主题、缩放与激活的子菜单任一变化都要换一份底图。
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct MenuBaseKey {
+    win_x: i32,
+    win_y: i32,
+    win_w: i32,
+    win_h: i32,
+    main: Rect,
+    sub: Option<Rect>,
+    k_bits: u32,
+    light: bool,
+    active_sub: Option<usize>,
+}
+
+impl MenuBaseKey {
+    fn of(state: &MenuState) -> Self {
+        let l = &state.layout;
+        Self {
+            win_x: l.win_x,
+            win_y: l.win_y,
+            win_w: l.win_w,
+            win_h: l.win_h,
+            main: l.main,
+            sub: l.sub,
+            k_bits: state.k.to_bits(),
+            light: state.light,
+            active_sub: state.active_sub,
+        }
+    }
+}
+
+/// 主面板静态层（不含悬停、不含子菜单）的键：缩放、主题与主面板尺寸。
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct MenuMainKey {
+    k_bits: u32,
+    light: bool,
+    main_w: i32,
+    main_h: i32,
+}
+
+impl MenuMainKey {
+    fn of(state: &MenuState) -> Self {
+        let main = state.layout.main;
+        Self {
+            k_bits: state.k.to_bits(),
+            light: state.light,
+            main_w: main.w().round() as i32,
+            main_h: main.h().round() as i32,
+        }
+    }
+}
+
+/// 主面板的两层静态画面：只含外扩阴影的一层，以及面板、标题区和菜单文字的一层。
+/// 整窗渲染时子菜单阴影夹在两者之间，分层后就能把子菜单补画到正确的位置。
+struct MainLayers {
+    shadow: RgbaImage,
+    body: RgbaImage,
+}
+
+/// 悬停高亮用的底图缓存：主面板静态层只画一次；整窗底图按
+/// （布局 + 当前激活子菜单）缓存，首次打开某个子菜单时只补画子菜单，
+/// 不再重绘主面板、阴影与全部主菜单文字。
+struct MenuCache {
+    main_key: Option<MenuMainKey>,
+    main_layers: Option<MainLayers>,
+    bases: Vec<(MenuBaseKey, RgbaImage)>,
+    /// 子菜单阴影按（宽、高、缩放）缓存；不同子菜单只要尺寸相同就共用。
+    sub_shadows: Vec<((i32, i32, u32), RgbaImage)>,
+}
+
+impl MenuCache {
+    fn new() -> Self {
+        Self {
+            main_key: None,
+            main_layers: None,
+            bases: Vec::new(),
+            sub_shadows: Vec::new(),
+        }
+    }
+}
+
 pub struct MenuState {
     pub hwnd: HWND,
     pub visible: bool,
@@ -189,6 +276,7 @@ pub struct MenuState {
     pub got_activate: bool,
     /// 鼠标左键按下时命中的菜单项；松开且仍在同一项上时才执行命令。
     pub pressed: Option<MenuHit>,
+    cache: MenuCache,
 }
 
 impl MenuState {
@@ -207,6 +295,7 @@ impl MenuState {
             command: 0,
             got_activate: false,
             pressed: None,
+            cache: MenuCache::new(),
         }
     }
 }
@@ -710,6 +799,23 @@ pub(crate) fn draw_menu_icon(pm: &mut Pixmap, icon: MenuIcon, cx: f32, cy: f32, 
             gfx::fill_circle(pm, cx, cy - 3.2 * u, 1.05 * u, color);
             gfx::draw_line(pm, cx, cy - 0.8 * u, cx, cy + 3.6 * u, color, sw);
         }
+        MenuIcon::Help => {
+            let mut pb = PathBuilder::new();
+            pb.move_to(cx - 2.8 * u, cy - 3.0 * u);
+            pb.cubic_to(
+                cx - 2.8 * u,
+                cy - 6.4 * u,
+                cx + 3.2 * u,
+                cy - 6.4 * u,
+                cx + 3.2 * u,
+                cy - 2.8 * u,
+            );
+            pb.cubic_to(cx + 3.2 * u, cy - 0.6 * u, cx, cy - 0.4 * u, cx, cy + 1.2 * u);
+            if let Some(path) = pb.finish() {
+                gfx::stroke_path(pm, &path, color, sw, LineCap::Round, LineJoin::Round);
+            }
+            gfx::fill_circle(pm, cx, cy + 4.2 * u, 1.15 * u, color);
+        }
         MenuIcon::Exit => {
             let mut pb = PathBuilder::new();
             pb.move_to(cx + 1.2 * u, cy - 5.6 * u);
@@ -971,14 +1077,28 @@ fn draw_submenu(
     pm: &mut Pixmap,
     model: &MenuModel,
     layout: &MenuLayout,
-    state: &MenuState,
+    active_sub: Option<usize>,
+    hover_sub: Option<usize>,
     p: &MenuPalette,
     fonts: &gfx::Fonts,
 ) {
     let Some(sr) = layout.sub else { return };
-    let Some(si) = state.active_sub else { return };
+    let Some(si) = active_sub else { return };
     let Some(sub) = model.subs.get(si) else { return };
-    let k = layout.k;
+    draw_submenu_content(pm, sub, sr, &layout.sub_row_rects, hover_sub, p, layout.k, fonts);
+}
+
+/// 只画子菜单自身（面板已被外层画好）：标题与各行。
+fn draw_submenu_content(
+    pm: &mut Pixmap,
+    sub: &SubMenu,
+    sr: Rect,
+    row_rects: &[Rect],
+    hover_sub: Option<usize>,
+    p: &MenuPalette,
+    k: f32,
+    fonts: &gfx::Fonts,
+) {
     let title_cy = sr.y0 as f32 + (SUB_PAD_V + SUB_TITLE_H / 2.0) * k;
     gfx::draw_text(
         pm,
@@ -990,7 +1110,7 @@ fn draw_submenu(
         p.sub,
     );
     for (i, row) in sub.rows.iter().enumerate() {
-        let Some(r) = layout.sub_row_rects.get(i).copied() else {
+        let Some(r) = row_rects.get(i).copied() else {
             continue;
         };
         match &row.kind {
@@ -1007,14 +1127,61 @@ fn draw_submenu(
                 );
             }
             MenuRowKind::Item(it) => {
-                draw_menu_item(pm, r, it, state.hover_sub == Some(i), true, k, p, fonts);
+                draw_menu_item(pm, r, it, hover_sub == Some(i), true, k, p, fonts);
+            }
+        }
+    }
+}
+
+/// 画主菜单的全部行（分隔线与菜单项）。坐标由调用方给出，
+/// 既能画整窗坐标，也能画主面板静态层里的本地坐标。
+fn draw_main_rows(
+    pm: &mut Pixmap,
+    model: &MenuModel,
+    row_rects: &[Rect],
+    hover_main: Option<usize>,
+    active_sub: Option<usize>,
+    p: &MenuPalette,
+    k: f32,
+    fonts: &gfx::Fonts,
+) {
+    for (i, row) in model.rows.iter().enumerate() {
+        let Some(r) = row_rects.get(i).copied() else {
+            continue;
+        };
+        match &row.kind {
+            MenuRowKind::Separator => {
+                let cy = (r.y0 + r.y1) as f32 / 2.0;
+                gfx::draw_line(
+                    pm,
+                    r.x0 as f32 + 16.0 * k,
+                    cy,
+                    r.x1 as f32 - 16.0 * k,
+                    cy,
+                    p.sep,
+                    1.0,
+                );
+            }
+            MenuRowKind::Item(it) => {
+                let highlighted =
+                    hover_main == Some(i) || (it.sub.is_some() && it.sub == active_sub);
+                draw_menu_item(pm, r, it, highlighted, false, k, p, fonts);
             }
         }
     }
 }
 
 /// 渲染整个菜单窗口（含透明圆角与阴影，可直接交给 UpdateLayeredWindow）。
+#[cfg_attr(not(any(test, feature = "png-tools")), allow(dead_code))]
 pub fn render_menu(state: &MenuState) -> Option<RgbaImage> {
+    render_menu_with_hover(state, state.hover_main, state.hover_sub)
+}
+
+fn render_menu_with_hover(
+    state: &MenuState,
+    hover_main: Option<usize>,
+    hover_sub: Option<usize>,
+) -> Option<RgbaImage> {
     let model = state.model.as_ref()?;
     let l = &state.layout;
     if l.win_w <= 0 || l.win_h <= 0 {
@@ -1036,34 +1203,286 @@ pub fn render_menu(state: &MenuState) -> Option<RgbaImage> {
 
     draw_header(&mut pm, l.main, &model.header, &p, k, fonts);
 
-    for (i, row) in model.rows.iter().enumerate() {
-        let Some(r) = l.row_rects.get(i).copied() else {
-            continue;
-        };
-        match &row.kind {
-            MenuRowKind::Separator => {
-                let cy = (r.y0 + r.y1) as f32 / 2.0;
-                gfx::draw_line(
-                    &mut pm,
-                    r.x0 as f32 + 16.0 * k,
-                    cy,
-                    r.x1 as f32 - 16.0 * k,
-                    cy,
-                    p.sep,
-                    1.0,
-                );
-            }
-            MenuRowKind::Item(it) => {
-                let highlighted = state.hover_main == Some(i)
-                    || (it.sub.is_some() && it.sub == state.active_sub);
-                draw_menu_item(&mut pm, r, it, highlighted, false, k, &p, fonts);
+    draw_main_rows(&mut pm, model, &l.row_rects, hover_main, state.active_sub, &p, k, fonts);
+    if l.sub.is_some() {
+        draw_submenu(&mut pm, model, l, state.active_sub, hover_sub, &p, fonts);
+    }
+
+    Some(RgbaImage::from_pixmap(&pm))
+}
+
+/// 把一行先恢复成面板底色再画成高亮版本，避免底图里的旧文字透出来。
+fn draw_row_highlight(
+    pm: &mut Pixmap,
+    r: Rect,
+    it: &MenuItem,
+    in_sub: bool,
+    k: f32,
+    p: &MenuPalette,
+    fonts: &gfx::Fonts,
+) {
+    gfx::fill_rrect(
+        pm,
+        r.x0 as f32 + 6.0 * k,
+        r.y0 as f32 + 1.0 * k,
+        r.w() - 12.0 * k,
+        r.h() - 2.0 * k,
+        6.0 * k,
+        p.bg,
+    );
+    draw_menu_item(pm, r, it, true, in_sub, k, p, fonts);
+}
+
+/// 把悬停行画到已有的底图上：先恢复该行的面板底色，再画高亮版本，
+/// 这样底图里未高亮的文字不会透过半透明高亮叠出重影。
+fn draw_hover_overlay(state: &MenuState, pm: &mut Pixmap, fonts: &gfx::Fonts) {
+    let Some(model) = state.model.as_ref() else {
+        return;
+    };
+    let l = &state.layout;
+    let k = state.k.max(0.5);
+    let p = menu_palette(state.light);
+    if let Some(i) = state.hover_main {
+        if let (Some(MenuRowKind::Item(it)), Some(r)) =
+            (model.rows.get(i).map(|row| &row.kind), l.row_rects.get(i).copied())
+        {
+            // 子菜单父项在底图里已按 active_sub 高亮过，无须重复绘制。
+            let already_highlighted = it.sub.is_some() && it.sub == state.active_sub;
+            if !already_highlighted {
+                draw_row_highlight(pm, r, it, false, k, &p, fonts);
             }
         }
     }
-    if l.sub.is_some() {
-        draw_submenu(&mut pm, model, l, state, &p, fonts);
+    if let (Some(si), Some(i)) = (state.active_sub, state.hover_sub) {
+        if let (Some(MenuRowKind::Item(it)), Some(r)) = (
+            model.subs.get(si).and_then(|sub| sub.rows.get(i)).map(|row| &row.kind),
+            l.sub_row_rects.get(i).copied(),
+        ) {
+            draw_row_highlight(pm, r, it, true, k, &p, fonts);
+        }
     }
+}
 
+fn shadow_margin(k: f32) -> i32 {
+    (SHADOW_MARGIN * k.max(0.5)).round() as i32
+}
+
+/// 主面板静态画面：只含外扩阴影的一层，以及面板、标题区与全部主菜单行的一层
+/// （均无悬停、无子菜单）。坐标以主面板左上角在层内 (sp, sp) 为准。
+fn render_main_layers(state: &MenuState) -> Option<MainLayers> {
+    let model = state.model.as_ref()?;
+    let l = &state.layout;
+    let mw = l.main.w().round() as i32;
+    let mh = l.main.h().round() as i32;
+    if mw <= 0 || mh <= 0 {
+        return None;
+    }
+    let k = state.k.max(0.5);
+    let sp = shadow_margin(k);
+    let p = menu_palette(state.light);
+    let fonts = gfx::fonts()?;
+    let lw = (mw + sp * 2) as u32;
+    let lh = (mh + sp * 2) as u32;
+    let main = Rect {
+        x0: sp,
+        y0: sp,
+        x1: sp + mw,
+        y1: sp + mh,
+    };
+
+    let mut shadow_pm = Pixmap::new(lw, lh)?;
+    draw_shadow(&mut shadow_pm, main, k);
+
+    let mut body_pm = Pixmap::new(lw, lh)?;
+    paint_panel(&mut body_pm, main, k, &p);
+    draw_header(&mut body_pm, main, &model.header, &p, k, fonts);
+
+    let dx = sp - l.main.x0;
+    let dy = sp - l.main.y0;
+    let row_rects: Vec<Rect> = l
+        .row_rects
+        .iter()
+        .map(|r| Rect {
+            x0: r.x0 + dx,
+            y0: r.y0 + dy,
+            x1: r.x1 + dx,
+            y1: r.y1 + dy,
+        })
+        .collect();
+    draw_main_rows(&mut body_pm, model, &row_rects, None, None, &p, k, fonts);
+    Some(MainLayers {
+        shadow: RgbaImage::from_pixmap(&shadow_pm),
+        body: RgbaImage::from_pixmap(&body_pm),
+    })
+}
+
+/// 把图层像素复制到画布指定位置（画布该区域此前为透明）。
+fn copy_layer(pm: &mut Pixmap, layer: &RgbaImage, ox: i32, oy: i32) {
+    let dw = pm.width() as i32;
+    let dh = pm.height() as i32;
+    let sw = layer.width as i32;
+    let sh = layer.height as i32;
+    let x0 = ox.max(0);
+    let x1 = (ox + sw).min(dw);
+    let y0 = oy.max(0);
+    let y1 = (oy + sh).min(dh);
+    if x0 >= x1 || y0 >= y1 {
+        return;
+    }
+    let data = pm.data_mut();
+    let stride = dw as usize * 4;
+    let sstride = sw as usize * 4;
+    for y in y0..y1 {
+        let drow = y as usize * stride;
+        let srow = (y - oy) as usize * sstride;
+        for x in x0..x1 {
+            let si = srow + (x - ox) as usize * 4;
+            let di = drow + x as usize * 4;
+            data[di..di + 4].copy_from_slice(&layer.data[si..si + 4]);
+        }
+    }
+}
+
+/// 把图层按预乘 alpha 的 SourceOver 叠到画布指定位置。
+fn draw_layer(pm: &mut Pixmap, layer: &RgbaImage, ox: i32, oy: i32) -> Option<()> {
+    let size = IntSize::from_wh(layer.width, layer.height)?;
+    let src = Pixmap::from_vec(layer.data.clone(), size)?;
+    pm.draw_pixmap(
+        ox,
+        oy,
+        src.as_ref(),
+        &PixmapPaint::default(),
+        Transform::identity(),
+        None,
+    );
+    Some(())
+}
+
+/// 生成一块圆角矩形阴影的独立图层（四周已含阴影边距），可整块贴到任意位置重复使用。
+fn render_shadow_layer(w: i32, h: i32, k: f32) -> Option<RgbaImage> {
+    if w <= 0 || h <= 0 {
+        return None;
+    }
+    let sp = shadow_margin(k);
+    let mut pm = Pixmap::new((w + sp * 2) as u32, (h + sp * 2) as u32)?;
+    draw_shadow(
+        &mut pm,
+        Rect {
+            x0: sp,
+            y0: sp,
+            x1: sp + w,
+            y1: sp + h,
+        },
+        k,
+    );
+    Some(RgbaImage::from_pixmap(&pm))
+}
+
+/// 取子菜单阴影：按（宽、高、缩放）命中缓存，缺失时生成一次；返回克隆以便缓存可继续可变借用。
+fn get_sub_shadow(cache: &mut MenuCache, w: i32, h: i32, k: f32) -> Option<RgbaImage> {
+    let key = (w, h, k.to_bits());
+    if let Some(pos) = cache.sub_shadows.iter().position(|(ky, _)| *ky == key) {
+        return Some(cache.sub_shadows[pos].1.clone());
+    }
+    let img = render_shadow_layer(w, h, k)?;
+    cache.sub_shadows.push((key, img.clone()));
+    Some(img)
+}
+
+/// 合成当前激活子菜单对应的整窗底图（不含悬停，父项按 active_sub 高亮）。
+/// 绘制顺序与整窗渲染一致：主阴影 → 子菜单阴影/面板/文字 → 主面板内容 → 父项高亮。
+fn compose_base(
+    state: &MenuState,
+    layers: &MainLayers,
+    fonts: &gfx::Fonts,
+    sub_shadow: Option<&RgbaImage>,
+) -> Option<RgbaImage> {
+    let model = state.model.as_ref()?;
+    let l = &state.layout;
+    if l.win_w <= 0 || l.win_h <= 0 {
+        return None;
+    }
+    let k = state.k.max(0.5);
+    let p = menu_palette(state.light);
+    let sp = shadow_margin(k);
+    let mut pm = Pixmap::new(l.win_w as u32, l.win_h as u32)?;
+    // 图层在窗口内的位置：主面板窗口坐标再向外扩一圈阴影边距。
+    let ox = l.main.x0 - sp;
+    let oy = l.main.y0 - sp;
+    copy_layer(&mut pm, &layers.shadow, ox, oy);
+    if let (Some(si), Some(sr)) = (state.active_sub, l.sub) {
+        let sub = model.subs.get(si)?;
+        match sub_shadow {
+            // 子菜单阴影要与已有的主阴影叠加，因此用 SourceOver 贴图而不是直接拷贝。
+            Some(shadow) => draw_layer(&mut pm, shadow, sr.x0 - sp, sr.y0 - sp)?,
+            None => draw_shadow(&mut pm, sr, k),
+        }
+        paint_panel(&mut pm, sr, k, &p);
+        draw_submenu_content(&mut pm, sub, sr, &l.sub_row_rects, None, &p, k, fonts);
+    }
+    // 主面板（含标题区与全部行）叠在阴影与子菜单之上；子菜单面板在右侧，不会被盖住。
+    draw_layer(&mut pm, &layers.body, ox, oy)?;
+    if let (Some(si), Some(_)) = (state.active_sub, l.sub) {
+        let parent = model
+            .rows
+            .iter()
+            .position(|row| matches!(&row.kind, MenuRowKind::Item(it) if it.sub == Some(si)));
+        if let Some(pi) = parent {
+            if let (Some(MenuRowKind::Item(it)), Some(r)) = (
+                model.rows.get(pi).map(|row| &row.kind),
+                l.row_rects.get(pi).copied(),
+            ) {
+                draw_row_highlight(&mut pm, r, it, false, k, &p, fonts);
+            }
+        }
+    }
+    Some(RgbaImage::from_pixmap(&pm))
+}
+
+/// 交互路径专用：主面板静态层只画一次；整窗底图按（布局、激活子菜单）缓存。
+/// 切换子菜单时只补画尚未缓存的子菜单，悬停切换只重画受影响的行。
+fn render_menu_cached(state: &mut MenuState) -> Option<RgbaImage> {
+    let l = &state.layout;
+    if l.win_w <= 0 || l.win_h <= 0 {
+        return None;
+    }
+    let fonts = gfx::fonts()?;
+    let main_key = MenuMainKey::of(state);
+    if state.cache.main_key != Some(main_key) || state.cache.main_layers.is_none() {
+        // 缩放变化后旧的阴影图层不再适用；仅换主题或布局时仍可复用。
+        if state.cache.main_key.map(|k| k.k_bits) != Some(main_key.k_bits) {
+            state.cache.sub_shadows.clear();
+        }
+        let layers = render_main_layers(state)?;
+        state.cache.main_layers = Some(layers);
+        state.cache.main_key = Some(main_key);
+        state.cache.bases.clear();
+    }
+    let key = MenuBaseKey::of(state);
+    let pos = match state.cache.bases.iter().position(|(k, _)| *k == key) {
+        Some(pos) => pos,
+        None => {
+            let sub_shadow = match (state.active_sub, state.layout.sub) {
+                (Some(_), Some(sr)) => {
+                    get_sub_shadow(&mut state.cache, sr.w() as i32, sr.h() as i32, state.k.max(0.5))
+                }
+                _ => None,
+            };
+            let base = {
+                let layers = state.cache.main_layers.as_ref()?;
+                compose_base(state, layers, fonts, sub_shadow.as_ref())?
+            };
+            state.cache.bases.push((key, base));
+            state.cache.bases.len() - 1
+        }
+    };
+    let base = &state.cache.bases[pos].1;
+    if state.hover_main.is_none() && state.hover_sub.is_none() {
+        return Some(base.clone());
+    }
+    let size = IntSize::from_wh(l.win_w as u32, l.win_h as u32)?;
+    let mut pm = Pixmap::from_vec(base.data.clone(), size)?;
+    draw_hover_overlay(state, &mut pm, fonts);
     Some(RgbaImage::from_pixmap(&pm))
 }
 
@@ -1204,6 +1623,9 @@ impl App {
         rows.push(MenuRow::item(autostart));
 
         rows.push(MenuRow::separator());
+        let mut trouble = MenuItem::new("鼠标识别不到？", MenuIcon::Help);
+        trouble.cmd = Some(CMD_TROUBLESHOOT);
+        rows.push(MenuRow::item(trouble));
         let mut about = MenuItem::new("关于", MenuIcon::Info);
         about.hint = format!("v{}", env!("CARGO_PKG_VERSION"));
         about.cmd = Some(CMD_ABOUT);
@@ -1275,6 +1697,8 @@ impl App {
             // 菜单通常是进程的第一个可见窗口：激活并抓取鼠标后立刻清除
             // “正在启动”的转圈光标，不等下一条鼠标移动消息。
             win_util::dismiss_startup_cursor();
+            // 菜单显示后利用空闲时刻预热各子菜单阴影，避免第一次划过子菜单时卡一下。
+            SetTimer(hwnd, TIMER_PREWARM, 30, None);
         }
 
         // 菜单自身的模态消息循环（类似 TrackPopupMenuEx）。
@@ -1339,12 +1763,42 @@ impl App {
         if self.menu.hwnd == 0 {
             return;
         }
-        let Some(img) = render_menu(&self.menu) else {
+        let Some(img) = render_menu_cached(&mut self.menu) else {
             return;
         };
         let bgra = img.to_premul_bgra();
         let l = &self.menu.layout;
         win_util::update_layered_window(self.menu.hwnd, &bgra, l.win_w, l.win_h, l.win_x, l.win_y);
+    }
+
+    /// 菜单显示后利用空闲消息逐块预生成子菜单阴影（每种尺寸只生成一次）。
+    /// 返回 `false` 表示所有尺寸都已缓存，定时器可以停止。
+    fn menu_prewarm_step(&mut self) -> bool {
+        if !self.menu.visible || self.menu.hwnd == 0 {
+            return false;
+        }
+        let k = self.menu.k.max(0.5);
+        let w = (SUB_W * k).round() as i32;
+        let sizes: Vec<(i32, i32, u32)> = match self.menu.model.as_ref() {
+            Some(model) => model
+                .subs
+                .iter()
+                .filter(|sub| !sub.rows.is_empty())
+                .map(|sub| (w, (sub_height_logical(sub) * k).round() as i32, k.to_bits()))
+                .collect(),
+            None => return false,
+        };
+        for (w, h, k_bits) in sizes {
+            let key = (w, h, k_bits);
+            if self.menu.cache.sub_shadows.iter().any(|(ky, _)| *ky == key) {
+                continue;
+            }
+            if let Some(img) = render_shadow_layer(w, h, k) {
+                self.menu.cache.sub_shadows.push((key, img));
+            }
+            return true;
+        }
+        false
     }
 
     fn menu_close(&mut self) {
@@ -1618,6 +2072,14 @@ impl App {
         lparam: LPARAM,
     ) -> LRESULT {
         match msg {
+            WM_TIMER => {
+                if wparam == TIMER_PREWARM && !self.menu_prewarm_step() {
+                    unsafe {
+                        KillTimer(hwnd, TIMER_PREWARM);
+                    }
+                }
+                0
+            }
             WM_MOUSEMOVE => {
                 let x = (lparam & 0xFFFF) as i16 as i32;
                 let y = ((lparam >> 16) & 0xFFFF) as i16 as i32;
@@ -1907,5 +2369,160 @@ mod tests {
         assert_eq!(release_target(Some(MenuHit::Sub(0)), MenuHit::Main(0)), None);
         assert_eq!(release_target(Some(MenuHit::Sub(0)), MenuHit::None), None);
         assert_eq!(release_target(Some(MenuHit::Separator), MenuHit::Separator), None);
+    }
+
+    /// 分层/缓存合成会经过 8 位预乘 alpha 贴图，与整窗直接绘制相比
+    /// 允许至多 3 级取整差（肉眼不可见）；任何漏画、错行或错位都会远超该阈值。
+    const MAX_CHANNEL_DIFF: i32 = 3;
+
+    fn max_channel_diff(a: &RgbaImage, b: &RgbaImage) -> (usize, i32) {
+        assert_eq!((a.width, a.height), (b.width, b.height));
+        let mut cnt = 0usize;
+        let mut maxd = 0i32;
+        for (x, y) in a.data.iter().zip(b.data.iter()) {
+            let d = (*x as i32 - *y as i32).abs();
+            if d > 0 {
+                cnt += 1;
+                maxd = maxd.max(d);
+            }
+        }
+        (cnt, maxd)
+    }
+
+    fn assert_same_render(st: &MenuState, label: &str) {
+        let full = render_menu(st).unwrap();
+        let mut copy = MenuState {
+            hwnd: st.hwnd,
+            visible: st.visible,
+            k: st.k,
+            light: st.light,
+            model: st.model.clone(),
+            layout: st.layout.clone(),
+            active_sub: st.active_sub,
+            hover_main: st.hover_main,
+            hover_sub: st.hover_sub,
+            anchor: st.anchor,
+            command: st.command,
+            got_activate: st.got_activate,
+            pressed: st.pressed,
+            cache: MenuCache::new(),
+        };
+        let cached = render_menu_cached(&mut copy).unwrap();
+        let (cnt, maxd) = max_channel_diff(&full, &cached);
+        assert!(maxd <= MAX_CHANNEL_DIFF, "{label}: 最大差 {maxd}，差异通道 {cnt}");
+    }
+
+    #[test]
+    fn cached_hover_render_matches_full_render() {
+        let mut st = MenuState::new();
+        st.model = Some(simple_model(true));
+        st.k = 1.25;
+        st.light = true;
+        st.visible = true;
+        st.active_sub = None;
+        st.layout = layout_menu(st.model.as_ref().unwrap(), (100, 100), 1.25, None, [0, 0, 1920, 1080]);
+        for hover in [None, Some(0), Some(1), Some(2), Some(3), Some(4)] {
+            st.hover_main = hover;
+            st.hover_sub = None;
+            assert_same_render(&st, &format!("主菜单 hover={hover:?}"));
+        }
+
+        // 子菜单打开后：普通状态、父项悬停与子项悬停都应与整窗重绘一致。
+        st.active_sub = Some(0);
+        st.layout = layout_menu(st.model.as_ref().unwrap(), (100, 100), 1.25, Some(0), [0, 0, 1920, 1080]);
+        for (hm, hs) in [(None, None), (Some(3), Some(0)), (Some(3), Some(1)), (Some(0), None), (None, Some(0))] {
+            st.hover_main = hm;
+            st.hover_sub = hs;
+            assert_same_render(&st, &format!("子菜单 hover_main={hm:?} hover_sub={hs:?}"));
+        }
+
+        // 在同一菜单状态上连续切换子菜单 / 关闭子菜单 / 悬停，
+        // 命中缓存后的结果仍必须与整窗重绘一致。
+        let mut live = MenuState::new();
+        live.model = Some(simple_model(true));
+        live.k = 1.25;
+        live.light = true;
+        live.visible = true;
+        live.active_sub = None;
+        live.layout = layout_menu(live.model.as_ref().unwrap(), (100, 100), 1.25, None, [0, 0, 1920, 1080]);
+        render_menu_cached(&mut live).unwrap();
+        for (active, hm, hs) in [
+            (Some(0usize), Some(3usize), None),
+            (Some(0), Some(3), Some(0)),
+            (Some(0), Some(3), Some(1)),
+            (None, Some(0), None),
+            (None, Some(2), None),
+            (Some(0), Some(3), Some(1)),
+            (None, Some(1), None),
+        ] {
+            live.active_sub = active;
+            live.hover_main = hm;
+            live.hover_sub = hs;
+            live.layout = layout_menu(live.model.as_ref().unwrap(), (100, 100), 1.25, active, [0, 0, 1920, 1080]);
+            let full = render_menu(&live).unwrap();
+            let cached = render_menu_cached(&mut live).unwrap();
+            assert_eq!((full.width, full.height), (cached.width, cached.height));
+            let (cnt, maxd) = max_channel_diff(&full, &cached);
+            assert!(maxd <= MAX_CHANNEL_DIFF, "连续切换 active={active:?} hm={hm:?} hs={hs:?}: 最大差 {maxd}，差异通道 {cnt}");
+        }
+        // 同一激活子菜单内悬停不应重新合成整窗底图。
+        let bases_before = live.cache.bases.len();
+        live.active_sub = Some(0);
+        live.layout = layout_menu(live.model.as_ref().unwrap(), (100, 100), 1.25, Some(0), [0, 0, 1920, 1080]);
+        live.hover_main = Some(3);
+        live.hover_sub = Some(0);
+        render_menu_cached(&mut live).unwrap();
+        live.hover_main = Some(3);
+        live.hover_sub = Some(1);
+        render_menu_cached(&mut live).unwrap();
+        assert_eq!(live.cache.bases.len(), bases_before, "悬停切换不应重建整窗底图");
+
+        // 主题或布局变化会触发底图重建，重建后仍需与整窗重绘一致。
+        live.light = false;
+        live.hover_main = Some(0);
+        live.hover_sub = None;
+        live.active_sub = None;
+        live.layout = layout_menu(live.model.as_ref().unwrap(), (100, 100), 1.25, None, [0, 0, 1920, 1080]);
+        let full = render_menu(&live).unwrap();
+        let cached = render_menu_cached(&mut live).unwrap();
+        let (cnt, maxd) = max_channel_diff(&full, &cached);
+        assert!(maxd <= MAX_CHANNEL_DIFF, "切换主题后缓存底图未重建: 最大差 {maxd}，差异通道 {cnt}");
+    }
+
+    #[test]
+    fn submenu_shadow_cache_reuses_same_size() {
+        // 两个不同子菜单，只要尺寸相同就共用一份阴影图层。
+        let mut model = simple_model(true);
+        model.subs.push(SubMenu {
+            title: "另一组".into(),
+            rows: vec![
+                MenuRow::item(MenuItem::cmd("甲", MenuIcon::Swatch, 10)),
+                MenuRow::item(MenuItem::cmd("乙", MenuIcon::Swatch, 11)),
+            ],
+        });
+        if let Some(MenuRowKind::Item(it)) = model.rows.get_mut(0).map(|r| &mut r.kind) {
+            it.sub = Some(1);
+            it.cmd = None;
+        }
+        let mut st = MenuState::new();
+        st.model = Some(model);
+        st.k = 1.25;
+        st.visible = true;
+        st.layout = layout_menu(st.model.as_ref().unwrap(), (100, 100), 1.25, None, [0, 0, 1920, 1080]);
+        render_menu_cached(&mut st).unwrap();
+        assert!(st.cache.sub_shadows.is_empty());
+        assert_eq!(st.cache.bases.len(), 1);
+
+        for sub in [0usize, 1] {
+            st.active_sub = Some(sub);
+            st.hover_main = None;
+            st.hover_sub = None;
+            st.layout = layout_menu(st.model.as_ref().unwrap(), (100, 100), 1.25, Some(sub), [0, 0, 1920, 1080]);
+            assert_same_render(&st, &format!("子菜单 {sub}"));
+            let _ = render_menu_cached(&mut st).unwrap();
+        }
+        // 两个子菜单高度一致，只应生成过一份阴影；整窗底图则各缓存一份。
+        assert_eq!(st.cache.sub_shadows.len(), 1);
+        assert_eq!(st.cache.bases.len(), 3);
     }
 }

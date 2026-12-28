@@ -20,6 +20,7 @@ MCHOSE 2.4G Battery Tray is a Windows 10/11 x64 notification-area utility writte
 | `README.md` | Default README, Simplified Chinese |
 | `README.en.md` | English README; keep in sync with `README.md` |
 | `rust/README.md` | Developer documentation, structure and verification notes (Chinese) |
+| `CONTRIBUTING.md`, `.github/PULL_REQUEST_TEMPLATE.md` | Contribution workflow, protocol safety rules and PR checklist |
 | `rust/Cargo.toml`, `rust/Cargo.lock` | Package manifest and pinned dependencies |
 | `rust/build.rs` | Locates `rc.exe`, compiles and links the Win32 resource script |
 | `rust/assets/` | Icon, manifest and `app.rc` (version resource) |
@@ -28,6 +29,8 @@ MCHOSE 2.4G Battery Tray is a Windows 10/11 x64 notification-area utility writte
 | `rust/src/menu.rs` | Custom-drawn modern context menu (layout, hit-testing, rendering, submenus) |
 | `rust/src/history_ui.rs` | Battery history window, statistics, list rendering, scrolling |
 | `rust/src/panel.rs` | Left-click battery panel |
+| `rust/src/about.rs` | About window (version, description, GitHub link) |
+| `rust/src/troubleshoot.rs` | "鼠标识别不到？" window: troubleshooting prompt, clipboard copy, repo link |
 | `rust/src/gfx.rs` | tiny-skia drawing, GDI font cache and ClearType masks, tray icons, blur |
 | `rust/src/hid.rs` | SetupAPI/HID enumeration, battery and DPI protocol |
 | `rust/src/config.rs` | `tray.json` / `history.json` compatible load/save and limits |
@@ -35,6 +38,7 @@ MCHOSE 2.4G Battery Tray is a Windows 10/11 x64 notification-area utility writte
 | `rust/src/util.rs` | Data directory override, time/log helpers, UTF-16 helpers |
 | `rust/src/preview.rs` | `png-tools` only: offscreen UI previews and dev capture helpers |
 | `rust/docs/` | Protocol notes and UI screenshots used by README |
+| `rust/docs/COMMUNITY_PROJECTS.md` | Reference list of similar open-source projects (kept in sync with the troubleshooting prompt) |
 | `rust/build.cmd`, `rust/build.ps1` | Build release and copy to `dist\2.4G电量托盘-Rust.exe` |
 
 `dist/`, `rust/target/` and `*.log` are gitignored. Release binaries are distributed through GitHub Releases, not committed.
@@ -53,7 +57,7 @@ Run Cargo commands from `rust/`:
 ```powershell
 cd rust
 cargo check
-cargo test                      # unit tests; currently 18 tests
+cargo test                      # unit tests; currently 27 tests
 cargo check --features png-tools
 cargo build --release
 cargo build --release --features png-tools
@@ -118,7 +122,7 @@ Do not modify or delete the user's real `%APPDATA%\MchoseBattery` data or logs, 
 - Use the `gfx::draw_text*` helpers. Text is GDI ClearType subpixel coverage blended per R/G/B channel over premultiplied RGBA; `gfx::text_bounds` uses grayscale ink bounds. Do not bypass this with raw GDI text calls.
 - Every custom palette (menu, history window, panel) has light and dark branches — add new colors to both.
 - History statistics are user-visible and intentional: `charge_cycle_count` counts one charge cycle per "charging rise → first drop after unplug"; `discharged_percent` sums drops only and cycles are `discharged / 100`. Don't change these semantics unless explicitly requested. Recording thresholds live in `src/config.rs` (`MAX_HISTORY`, `MAX_JUMP`, `RECORD_MAX_DELTA`) and `App::handle_battery` in `src/app.rs`.
-- Unit tests live in `#[cfg(test)] mod tests` beside the code (`config`, `gfx`, `hid`, `history_ui`, `menu`). Add pure-logic tests for parsers, statistics, blending and geometry. Run `cargo test` before reporting done.
+- Unit tests live in `#[cfg(test)] mod tests` beside the code (`config`, `gfx`, `hid`, `history_ui`, `menu`, `panel`, `about`, `troubleshoot`). Add pure-logic tests for parsers, statistics, blending, geometry and click-on-release behavior. Run `cargo test` before reporting done.
 - Keep dependencies minimal. When adding Win32 APIs, enable only the required `windows-sys` feature in `Cargo.toml`.
 - Follow the existing rustfmt-like style; avoid drive-by reformatting. Code comments and user-visible UI strings are predominantly Simplified Chinese; identifiers and commit scopes are English.
 - No CI is configured. All verification is local, so report what was actually run and seen (including whether real hardware was involved).

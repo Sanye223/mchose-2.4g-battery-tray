@@ -8,6 +8,7 @@ mod hid;
 mod history_ui;
 mod menu;
 mod panel;
+mod troubleshoot;
 mod util;
 mod win_util;
 

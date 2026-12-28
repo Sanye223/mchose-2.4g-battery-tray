@@ -27,6 +27,7 @@ use crate::hid::{self, BatteryResult, DpiConfig};
 use crate::history_ui::HistoryState;
 use crate::menu::MenuState;
 use crate::panel::PanelState;
+use crate::troubleshoot::TroubleshootState;
 use crate::util;
 use crate::win_util::{self, WM_APP_EVENT, WM_APP_TRAY};
 
@@ -48,6 +49,7 @@ pub(crate) const CMD_LOW_BASE: u32 = 130;
 pub(crate) const CMD_STYLE_BASE: u32 = 140;
 pub(crate) const CMD_AUTOSTART: u32 = 150;
 pub(crate) const CMD_ABOUT: u32 = 160;
+pub(crate) const CMD_TROUBLESHOOT: u32 = 161;
 pub(crate) const CMD_QUIT: u32 = 170;
 
 static APP_PTR: AtomicPtr<App> = AtomicPtr::new(ptr::null_mut());
@@ -106,6 +108,7 @@ pub struct App {
     pub hist: HistoryState,
     pub menu: MenuState,
     pub about: AboutState,
+    pub trouble: TroubleshootState,
 
     pub tray_hwnd: HWND,
     pub tray_icon: isize,
@@ -171,6 +174,7 @@ impl App {
             hist: HistoryState::new(),
             menu: MenuState::new(),
             about: AboutState::new(),
+            trouble: TroubleshootState::new(),
             tray_hwnd: 0,
             tray_icon: 0,
             tray_added: false,
@@ -204,6 +208,7 @@ impl App {
         crate::history_ui::register_history_class(hinst);
         crate::menu::register_menu_class(hinst);
         crate::about::register_about_class(hinst);
+        crate::troubleshoot::register_troubleshoot_class(hinst);
         self.taskbar_created_msg =
             unsafe { RegisterWindowMessageW(util::wide("TaskbarCreated").as_ptr()) };
 
@@ -789,6 +794,7 @@ impl App {
                 win_util::set_autostart(!win_util::autostart_enabled());
             }
             CMD_ABOUT => self.about_open(),
+            CMD_TROUBLESHOOT => self.troubleshoot_open(),
             CMD_QUIT => self.quit(),
             c if (CMD_DPI_BASE..CMD_DPI_BASE + 6).contains(&c) => {
                 self.set_dpi_stage_async((c - CMD_DPI_BASE) as i32);

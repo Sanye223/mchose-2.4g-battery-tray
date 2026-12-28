@@ -6,26 +6,34 @@
 
 ## 一句话现状
 
-**v2.2.2 已发布**，代码、文档、GitHub Release 和本地运行程序均为 2.2.2，没有已知的阻塞问题。最近的改动是新增「关于」窗口，并把自绘界面的点击操作改为松开鼠标时触发。
+**v2.3.0 已发布**，GitHub Release 为 2.3.0，没有已知的阻塞问题。本版本包含菜单悬停高亮优化、「鼠标识别不到？」窗口与贡献文档，详见下文「最近改动：v2.3.0」。
 
 ## 当前发布状态
 
 | 项目 | 值 |
 |---|---|
-| 版本 | v2.2.2 |
-| 主分支 HEAD | `fd1aa51`（`release: v2.2.2 — 松开鼠标触发、关于窗口与署名`） |
+| 版本 | v2.3.0 |
+| 主分支 HEAD | 见 `git log -1`（`release: v2.3.0 — …` 及其后的文档提交） |
 | 远程 | https://github.com/Sanye223/mchose-2.4g-battery-tray （`origin`，`main`） |
-| 标签 | `v2.2.2`（附注标签 annotated tag），已推送；v2.2.1 及更早标签不要改动 |
-| Release | https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/tag/v2.2.2 （非 draft、非 prerelease，已设为 latest；release id `501501192`） |
-| 发布附件 | `MCHOSE-Battery-Tray-v2.2.2.exe`，**954,880 字节** |
-| SHA-256 | `6fbd692d7f22cf4c75fe253c2698a03929d5f3497de0ab21859b520a808d4539` |
-| 本地运行文件 | `dist\2.4G电量托盘-Rust.exe`，与发布附件同哈希，正在运行（抓取时 PID 21488） |
+| 标签 | `v2.3.0`（附注标签 annotated tag），已推送；v2.2.2 及更早标签不要改动 |
+| Release | https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/tag/v2.3.0 （非 draft、非 prerelease，已设为 latest） |
+| 发布附件 | `MCHOSE-Battery-Tray-v2.3.0.exe`，**978,432 字节** |
+| SHA-256 | `a6a5c1c35b65ff6428666a1c2e5fe38cd1bb8ed9f048f1d41717e48289ecdfac` |
+| 本地运行文件 | `dist\2.4G电量托盘-Rust.exe`，与发布附件同哈希，正在运行（PID 28256，v2.3.0） |
 
 本地工作目录：`C:\Users\22386\Desktop\2.4G电量托盘`。
 
-`git status` 预期干净；`video/` 是用户自己的本地目录（不计入版本库），**不要检查、修改、提交或删除**，用户投稿后会自行删除。源码与 v2.2.2 一致。
+`git status` 预期干净（若 `video/` 仍存在则只有 `?? video/`）。`video/` 不要检查、修改、提交或删除，用户投稿后会自行删除。
 
-## 最近改动：v2.2.2
+## 最近改动：v2.3.0（2026-12-29）
+
+- **「鼠标识别不到？」窗口**（新增 `rust/src/troubleshoot.rs`，命令 `CMD_TROUBLESHOOT = 161`）：右键菜单「关于」上方新增「鼠标识别不到？」；自绘窗口（逻辑 620×340，@125% 为 775×425），三个按钮「复制排查提示词」「打开 GitHub 仓库」「关闭」均为松开同一目标才触发；提示词自动带 `CARGO_PKG_VERSION`，包含只读排查步骤、6 个同类开源项目链接（与 `rust/docs/COMMUNITY_PROJECTS.md` 同步）、PR 贡献指引与通用安全规则。**按用户要求，通用提示词里不写 `F4 55` 这条协议专属载荷**；`CONTRIBUTING.md` 与 PR 模板里仍保留本仓库的协议安全规则。
+- **菜单悬停高亮优化**（`rust/src/menu.rs`）：主面板阴影 / 内容分层缓存、整窗底图按激活子菜单缓存、子菜单阴影按尺寸缓存、打开后空闲预热、悬停只重画受影响的菜单行；用户已实测通过。
+- **贡献文档**：新增 `CONTRIBUTING.md`、`.github/PULL_REQUEST_TEMPLATE.md`、`rust/docs/COMMUNITY_PROJECTS.md`；更新 `README.md`、`README.en.md`、`rust/README.md` 与 `rust/docs/menu.png`、`menu_submenu.png`、`about.png`，新增 `rust/docs/troubleshoot.png`。
+- **版本号**：`2.3.0` 已同步到 `rust/Cargo.toml`、`rust/Cargo.lock`、`rust/assets/app.rc`（文件 / 产品版本 `2.3.0.0`）、两份根 README（徽章、下载名、CLI 示例、更新日志）与 `rust/README.md`。
+- **验证**：`cargo test` 27 项全过；`cargo check --features png-tools` 通过；release 构建无警告；隔离实例端到端验证了菜单项 / 复制 / 关闭的松开触发行为与剪贴板内容（2485 字符）；`--version` 输出 `2.4G 电量托盘 Rust 版 2.3.0`。
+
+## 历史改动：v2.2.2
 
 - **松开鼠标才触发**：自绘界面的按钮与命令全部改为「按下只记录目标，松开且仍在同一目标上才执行」，按下后移到其他项、空白处或窗口外再松开不触发。
   - `rust/src/menu.rs`：主菜单 / 子菜单项；点击菜单外空白、右键 / 中键关闭也都改为松开时生效。文字分隔线不触发；悬停展开子菜单与键盘回车 / Esc 不变。
@@ -37,7 +45,7 @@
 - `LICENSE` 文件仍为上游历史版权信息，未改；如需修改先征询用户。
 - **截图与文档**：`rust/docs/menu.png` 重新生成（含「关于 v2.2.2」）；`rust/docs/about.png` 为本机实机截图（含「发布仓库：GitHub.com」与满电图标）。版本号 `2.2.2` 已同步到 `rust/Cargo.toml`、`rust/Cargo.lock`、`rust/assets/app.rc`（文件 / 产品版本 `2.2.2.0`）、两份根 README（徽章、下载名、CLI 示例、更新日志）与 `rust/README.md`。
 
-v2.2.1 的光标修复与 v2.2.0 及更早的内容（自绘现代菜单、电量记录窗口、统计口径、ClearType 字体优化、双语 README）仍在，不要回退。完整版本历史见 `git log` 与 GitHub Releases。
+v2.3.0 的新窗口、菜单渲染缓存，v2.2.2 的松开触发与关于窗口，v2.2.1 的光标修复与 v2.2.0 及更早的内容（自绘现代菜单、电量记录窗口、统计口径、ClearType 字体优化、双语 README）仍在，不要回退。完整版本历史见 `git log` 与 GitHub Releases。
 
 ## 功能与架构速览
 
@@ -51,6 +59,7 @@ v2.2.1 的光标修复与 v2.2.0 及更早的内容（自绘现代菜单、电�
 | `rust/src/history_ui.rs` | 电量记录窗口、统计、列表滚动、清空 |
 | `rust/src/panel.rs` | 左键电量面板 |
 | `rust/src/about.rs` | 关于窗口（版本、简介、发布仓库链接、满电鼠标图标、深浅色） |
+| `rust/src/troubleshoot.rs` | 「鼠标识别不到？」窗口：排查提示词复制、仓库链接、深浅色 |
 | `rust/src/gfx.rs` | tiny-skia 图形、GDI 字体缓存、ClearType 蒙版、托盘图标、模糊 |
 | `rust/src/hid.rs` | SetupAPI/HID 枚举、电量与 DPI 协议（协议敏感） |
 | `rust/src/config.rs` | `tray.json` / `history.json` 兼容读写与过滤阈值 |
@@ -72,7 +81,7 @@ Cargo：`C:\Users\22386\.cargo\bin\cargo.exe`（在 `rust/` 目录下运行）�
 
 ```powershell
 cd rust
-cargo test                        # 当前 23 项，全部通过
+cargo test                        # 当前 27 项，全部通过
 cargo check
 cargo check --features png-tools
 cargo build --release             # 生成 target\release\mchose-battery-tray.exe
@@ -88,7 +97,7 @@ cargo run --release --features png-tools -- --preview-ui "$env:TEMP\mchose-previ
 
 其他 `png-tools` 工具：`--capture-rect`、`--dump-icons`。
 
-**注意**：`cargo run --release --features png-tools` 会把 `rust\target\release\mchose-battery-tray.exe` 覆盖成带 `png-tools` 的开发构建，与正式发布文件不同。发新版本前务必重新运行 `cargo build --release`，并用 `--version`、文件版本、文件大小、哈希核对，不要直接拿预览构建发布。当前 `target\release\mchose-battery-tray.exe` 与 `dist` 均为正式版 v2.2.2（954,880 字节）。
+**注意**：`cargo run --release --features png-tools` 会把 `rust\target\release\mchose-battery-tray.exe` 覆盖成带 `png-tools` 的开发构建，与正式发布文件不同。发新版本前务必重新运行 `cargo build --release`，并用 `--version`、文件版本、文件大小、哈希核对，不要直接拿预览构建发布。当前 `target\release\mchose-battery-tray.exe` 与 `dist` 均为正式版 v2.3.0（978,432 字节，SHA-256 以 `a6a5c1c3` 开头）。
 
 ## 隔离测试与真实数据保护
 
@@ -114,7 +123,7 @@ rust\target\release\mchose-battery-tray.exe --history
 
 不要改写已推送的提交、标签或 Release 资产。用户没有明确要求时，不要自行升级版本或发布。
 
-1. 确认 `git status` 干净、`cargo test`（23 项）全部通过；改了 `png-tools` 代码再跑 `cargo check --features png-tools`。
+1. 确认 `git status` 干净、`cargo test`（27 项）全部通过；改了 `png-tools` 代码再跑 `cargo check --features png-tools`。
 2. 同步版本号：`rust/Cargo.toml`、`rust/Cargo.lock`（Cargo 自动更新）、`rust/assets/app.rc`（`FILEVERSION`、`PRODUCTVERSION`、`FileVersion`、`ProductVersion`）、根目录中英文 README 的徽章 / 下载文件名 / CLI 示例 / 更新日志、`rust/README.md`。
 3. `cargo build --release`；核对 `--version`、文件版本、图标资源、文件大小与 SHA-256。不要用带 `png-tools` 的构建发布。
 4. 部署到本地运行位置：确认并停止旧的 `dist\2.4G电量托盘-Rust.exe` 实例，复制新 exe 到 `dist\`，重新启动并检查进程、日志和托盘。**正在运行的 dist exe 被锁定不能作为上传源。**
@@ -144,7 +153,7 @@ GitHub 账号 `Sanye223`，本机凭据由 Git Credential Manager 提供（`git 
 ## 接手后建议先做的事
 
 1. 读 `AGENTS.md`（规则）、`README.md`（用户视角）和本文件。
-2. `git status` / `git log -5 --oneline --decorate` 确认仍在 `fd1aa51`（或之后的新提交）；不要误处理 `video/`。
+2. `git status` / `git log -5 --oneline --decorate` 确认在 `v2.3.0` 对应提交或之后的新提交；不要误处理 `video/`。
 3. 如需改代码：先 `cargo test`，改完再测；涉及 UI 时重新生成 `rust/docs/` 截图并同步两份 README。
-4. 如用户要发新版本：按上面的发布流程走，不要复用 v2.2.2 的标签或资产。
+4. 如用户要发新版本：按上面的发布流程走，不要复用 v2.3.0 的标签或资产。
 5. 如用户要处理视频：先看本地 `video/HANDOFF.md`，上传由用户完成。
