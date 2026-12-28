@@ -25,6 +25,7 @@
 - 单实例互斥量、开机自启（HKCU Run）、Win11 托盘图标常驻（NotifyIconSettings IsPromoted）
 - 日志：继续写 `%APPDATA%\MchoseBattery\tray.log`（200 KB 轮转）；panic 写 `crash.log`
 - Per-Monitor V2 DPI 感知（清单 + API 双保险）：2K@125% 下文字/图标/截图/面板坐标均按物理像素 1:1
+- 文字渲染：GDI ClearType 子像素抗锯齿（逐通道混合，支持半透明面板），并提高次要文字颜色对比度；效果对比见 [整窗对比](docs/font_compare_full.png) / [3× 放大对比](docs/font_compare_zoom.png)
 - 纯 Win32 托盘窗口：支持资源管理器重启后的 `TaskbarCreated` 重新注册
 
 ## 命令行
@@ -106,7 +107,7 @@ cargo run --features png-tools -- --preview-ui .\ui-preview
 
 ## 已做的验证（2026-12-27，本机 2K@125%）
 
-- `cargo test`：16 项全过（原有 8 项 + 自绘菜单布局/命中/导航 4 项 + 充电周期/循环次数 4 项）
+- `cargo test`：18 项全过（原有 8 项 + 自绘菜单布局/命中/导航 4 项 + 充电周期/循环次数 4 项 + ClearType 子像素混合 2 项）
 - 真机 MCHOSE A7 Pro（VID 0x5253 / PID 0x1021）：`--cli` 读到 `93%`；`--dpi` 读到两路都是档位 1、
   X/Y 六档 400/800/1600/3200/6400/26000；`--set-dpi 1` 写回并校验成功；`--scan` 与 Python 版逐接口一致
 - 面板：启动/弹出/关闭按钮/立即刷新/刷新中…/Esc/悬停/淡入 均已截图验证；
@@ -116,6 +117,7 @@ cargo run --features png-tools -- --preview-ui .\ui-preview
 - 电量记录窗口：实际窗口 650×825（520×660@125%）渲染；行悬停、滚轮、最小化/最大化/还原/关闭、
   Esc、四边与四角命中测试（可拖拽缩放）均验证；最大化后内容限宽居中
 - 新统计口径：本机当前 573 条记录 → 充电次数 `10`、循环次数 `3`（累计耗电 `361%`）
+- 字体清晰度：GDI ClearType 子像素渲染（逐通道混合）+ 次要文字对比度提升；真实窗口 650×825 截图核对，改前 / 改后对比见 [整窗](docs/font_compare_full.png) / [3× 放大](docs/font_compare_zoom.png)
 - 托盘图标：`Shell_NotifyIconGetRect` 返回有效矩形；各种图标样式和深浅任务栏配色对照过 Python 版
 - 内存（Release，面板打开，125% 缩放）：Working Set 约 19 MB；私有内存约 4.3 MB
 - 单文件 exe：约 0.90 MiB（942,080 字节）

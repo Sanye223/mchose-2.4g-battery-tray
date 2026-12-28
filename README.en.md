@@ -39,7 +39,7 @@ Download `MCHOSE-Battery-Tray-v2.1.0.exe` from [Releases](https://github.com/San
   - **Charges** = charge cycles: one "charge → first drop after unplugging" counts as 1; the +1% steps within the same charge session are not counted again.
   - **Cycles** = total discharged percentage ÷ 100: every accumulated 100% of discharge counts as 1 cycle.
   - Top cards = Total changes / Charges / Cycles.
-- **UI polish**: removed the large title from the history window and tightened the column headers and day-group spacing so more records fit on screen.
+- **UI polish**: removed the large title from the history window and tightened the column headers and day-group spacing so more records fit on screen; text now uses ClearType subpixel antialiasing with higher secondary-text contrast for crisper rendering.
 
 ## 🧩 Features
 

@@ -1,5 +1,5 @@
 //! 2D 绘制：图标（鼠标/电池/数字/圆环）、中文文字、圆角矩形、模糊等。
-//! 图形用 tiny-skia；文字借系统 GDI 字体渲染成灰度蒙版再混合（不把几十 MB 的字体读进进程）。
+//! 图形用 tiny-skia；文字借系统 GDI ClearType 渲染成子像素蒙版再混合（不把几十 MB 的字体读进进程）。
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -14,7 +14,7 @@ use windows_sys::Win32::Foundation::SIZE;
 use windows_sys::Win32::Graphics::Gdi::{
     CreateCompatibleDC, CreateDIBSection, CreateFontW, DeleteDC, DeleteObject,
     GetTextExtentPoint32W, GetTextMetricsW, SelectObject, SetBkColor, SetBkMode, SetTextColor,
-    TextOutW, ANTIALIASED_QUALITY, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CLIP_DEFAULT_PRECIS,
+    TextOutW, CLEARTYPE_QUALITY, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CLIP_DEFAULT_PRECIS,
     DEFAULT_CHARSET, DEFAULT_PITCH, DIB_RGB_COLORS, FF_DONTCARE, HDC, HFONT, OPAQUE,
     OUT_DEFAULT_PRECIS, TEXTMETRICW,
 };
@@ -348,7 +348,8 @@ fn get_hfont(font: &Font, px: f32) -> HFONT {
                 DEFAULT_CHARSET as u32,
                 OUT_DEFAULT_PRECIS as u32,
                 CLIP_DEFAULT_PRECIS as u32,
-                ANTIALIASED_QUALITY as u32,
+                // ClearType 子像素抗锯齿：小字号下比灰度抗锯齿锐利得多，也是 Windows 原生界面的渲染方式。
+                CLEARTYPE_QUALITY as u32,
                 DEFAULT_PITCH as u32 | FF_DONTCARE as u32,
                 face.as_ptr(),
             )
@@ -416,6 +417,8 @@ struct TextMask {
     baseline_y: i32,
     advance: f32,
     coverage: Vec<u8>,
+    /// ClearType 子像素覆盖率（R、G、B 三个通道各一份），每像素 3 字节。
+    subpixel: Vec<u8>,
     ink: (f32, f32, f32, f32),
 }
 
@@ -459,6 +462,7 @@ fn render_text_mask(font: &Font, text: &str, px: f32) -> Option<TextMask> {
         let total = (width as usize) * (height as usize) * 4;
         let src = std::slice::from_raw_parts(bits as *const u8, total);
         let mut coverage = vec![0u8; (width as usize) * (height as usize)];
+        let mut subpixel = vec![0u8; (width as usize) * (height as usize) * 3];
         let mut min_x = width;
         let mut min_y = height;
         let mut max_x = -1i32;
@@ -466,8 +470,15 @@ fn render_text_mask(font: &Font, text: &str, px: f32) -> Option<TextMask> {
         for y in 0..height as usize {
             for x in 0..width as usize {
                 let i = (y * width as usize + x) * 4;
-                let cov = src[i].max(src[i + 1]).max(src[i + 2]);
-                coverage[y * width as usize + x] = cov;
+                // 32bpp DIB 的字节顺序是 B、G、R、A；ClearType 把三个子像素的覆盖率
+                // 分别写进 R/G/B 通道。按 R、G、B 顺序存下来，供逐通道混合使用。
+                let (b, g, r) = (src[i], src[i + 1], src[i + 2]);
+                let cov = r.max(g).max(b);
+                let p = y * width as usize + x;
+                coverage[p] = cov;
+                subpixel[p * 3] = r;
+                subpixel[p * 3 + 1] = g;
+                subpixel[p * 3 + 2] = b;
                 if cov > 0 {
                     min_x = min_x.min(x as i32);
                     min_y = min_y.min(y as i32);
@@ -498,6 +509,7 @@ fn render_text_mask(font: &Font, text: &str, px: f32) -> Option<TextMask> {
             baseline_y,
             advance,
             coverage,
+            subpixel,
             ink,
         })
     }
@@ -511,20 +523,33 @@ pub fn text_bounds(font: &Font, text: &str, px: f32) -> (f32, f32, f32, f32) {
     }
 }
 
+/// 按 ClearType 子像素覆盖率混合文字：R/G/B 三个子像素各自按自己的覆盖率覆盖到目标像素上。
+/// 目标像素是预乘 alpha 的 RGBA；alpha 取三个子像素覆盖率的平均值，保证半透明窗口上也不露底色。
 #[inline]
-pub fn blend_coverage(data: &mut [u8], idx: usize, color: [u8; 4], coverage: u8) {
-    if coverage == 0 {
+pub fn blend_subpixel(data: &mut [u8], idx: usize, color: [u8; 4], cov: [u8; 3]) {
+    if cov[0] == 0 && cov[1] == 0 && cov[2] == 0 {
         return;
     }
-    let sa = (color[3] as f32 / 255.0) * (coverage as f32 / 255.0);
-    let inv = 1.0 - sa;
-    for c in 0..3 {
-        let s = color[c] as f32 * sa;
-        let d = data[idx + c] as f32;
-        data[idx + c] = (s + d * inv).round().clamp(0.0, 255.0) as u8;
+    let ca = color[3] as f32 / 255.0;
+    if ca == 0.0 {
+        return;
     }
-    let d_a = data[idx + 3] as f32;
-    data[idx + 3] = (sa * 255.0 + d_a * inv).round().clamp(0.0, 255.0) as u8;
+    let mut sum = 0u32;
+    for c in 0..3 {
+        let covc = cov[c] as f32 / 255.0;
+        sum += cov[c] as u32;
+        if cov[c] == 0 {
+            continue;
+        }
+        let sa = ca * covc;
+        let inv = 1.0 - sa;
+        let d = data[idx + c] as f32;
+        data[idx + c] = (color[c] as f32 * sa + d * inv).round().clamp(0.0, 255.0) as u8;
+    }
+    let avg = (sum as f32 / 3.0) / 255.0;
+    let sa = ca * avg;
+    let da = data[idx + 3] as f32;
+    data[idx + 3] = (sa * 255.0 + da * (1.0 - sa)).round().clamp(0.0, 255.0) as u8;
 }
 
 /// 在基线上绘制一段文字；返回绘制后的笔位置。
@@ -559,11 +584,17 @@ pub fn draw_text(
             if tx < 0 || tx >= pw {
                 continue;
             }
-            let cov = mask.coverage[(my as usize) * (mask.width as usize) + mx as usize];
-            if cov != 0 {
-                let idx = ((ty as usize) * stride + tx as usize) * 4;
-                blend_coverage(data, idx, color, cov);
+            let p = (my as usize) * (mask.width as usize) + mx as usize;
+            if mask.coverage[p] == 0 {
+                continue;
             }
+            let cov = [
+                mask.subpixel[p * 3],
+                mask.subpixel[p * 3 + 1],
+                mask.subpixel[p * 3 + 2],
+            ];
+            let idx = ((ty as usize) * stride + tx as usize) * 4;
+            blend_subpixel(data, idx, color, cov);
         }
     }
     x + mask.advance
@@ -1231,5 +1262,30 @@ mod tests {
         }
         let out = downsample_area(&data, 8, 8, 4, 4);
         assert_eq!(out[..4], [200, 100, 50, 200]);
+    }
+
+    #[test]
+    fn subpixel_blend_applies_each_channel_coverage() {
+        // 白色不透明底上叠黑色文字，只有 R 子像素被覆盖。
+        let mut data = vec![255u8, 255, 255, 255];
+        blend_subpixel(&mut data, 0, [0, 0, 0, 255], [255, 0, 0]);
+        assert_eq!(data, vec![0, 255, 255, 255]);
+
+        // 全通道覆盖 = 纯文字色。
+        let mut data = vec![255u8, 255, 255, 255];
+        blend_subpixel(&mut data, 0, [0x60, 0xCD, 0xFF, 255], [255, 255, 255]);
+        assert_eq!(data, vec![0x60, 0xCD, 0xFF, 255]);
+    }
+
+    #[test]
+    fn subpixel_blend_respects_premultiplied_translucent_dest() {
+        let mut data = vec![100u8, 100, 100, 200];
+        blend_subpixel(&mut data, 0, [255, 255, 255, 255], [128, 128, 128]);
+        assert_eq!(data, vec![178, 178, 178, 228]);
+
+        // 覆盖率为 0 时不动目标像素。
+        let mut data = vec![100u8, 100, 100, 200];
+        blend_subpixel(&mut data, 0, [255, 255, 255, 255], [0, 0, 0]);
+        assert_eq!(data, vec![100, 100, 100, 200]);
     }
 }
