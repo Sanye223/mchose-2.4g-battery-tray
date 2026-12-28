@@ -1,6 +1,6 @@
 [package]
 name = "mchose-battery-tray"
-version = "2.1.0"
+version = "2.2.0"
 edition = "2021"
 build = "build.rs"
 description = "MCHOSE 2.4G battery tray (Rust rewrite)"

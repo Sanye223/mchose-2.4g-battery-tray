@@ -1,11 +1,11 @@
 # 2.4G 电量托盘 · Rust 版
 
-这是「2.4G 电量托盘」的 Rust 重写版（v2.1.0），当前主分支只保留 Rust 实现。
+这是「2.4G 电量托盘」的 Rust 重写版（v2.2.0），当前主分支只保留 Rust 实现。
 旧的 Python 版仍可从 v1.x 的 Git 标签与 [历史 Release](https://github.com/Sanye223/mchose-2.4g-battery-tray/releases) 获取。
 
-当前版本：**v2.1.0**
+当前版本：**v2.2.0**
 
-- 发布文件：[GitHub Releases](https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest)（`MCHOSE-Battery-Tray-v2.1.0.exe`）
+- 发布文件：[GitHub Releases](https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest)（`MCHOSE-Battery-Tray-v2.2.0.exe`）
 - 体积：约 **0.90 MiB**（单文件、静态 CRT，不依赖 Python / VC 运行库）
 - 界面预览：[面板](docs/panel.png) · [右键菜单](docs/menu.png) · [DPI 子菜单](docs/menu_submenu.png) · [电量记录窗口](docs/history.png) · [浅色记录窗口](docs/history_light.png)
 
@@ -17,7 +17,7 @@
 - 右键现代菜单（自绘分层窗口，320px 宽、32px 行高、14px 标签）：圆角 + 柔和阴影、矢量图标、悬停高亮、开关与选中勾选、子菜单、方向键/回车/Esc 键盘导航；包含打开面板、立即刷新、电量记录…、DPI 档位（6 档）、刷新间隔、低电量阈值、图标样式、开机自启、退出。原「诊断设备」菜单项已移除（排查仍可用 `--scan`）
 - 悬停提示（Tooltip）：设备名、电量、充电状态、当前 DPI（XY）、连接方式、更新时间
 - 电量读取：与 Python 版相同的 MCHOSE 0x11 Feature Report 协议，候选接口放宽 + 快扫 + 深扫，兼容有线/充电链路
-- 电量记录窗口（v2.1 重新设计）：无边框圆角、自绘标题栏（拖动、边缘缩放、最小化/最大化/关闭）、概览卡片、最近掉电条、按天分组列表（行悬停、细滚动条）、清空确认、Esc 关闭
+- 电量记录窗口（v2.1 重新设计，v2.2 放大字号）：无边框圆角、自绘标题栏（拖动、边缘缩放、最小化/最大化/关闭）、概览卡片、最近掉电条、按天分组列表（行悬停、细滚动条）、清空确认、Esc 关闭
 - 概览统计口径：**总变化** = 记录条数；**充电次数** = 充电周期数（一次「充电 → 拔线后第一次掉电」记 1 次，同一轮充电的 +1% 不重复计）；**循环次数** = 累计掉电百分比 ÷ 100（每累计耗电 100% 记 1 次），旁边显示累计耗电百分比
 - 历史脏数据过滤、跳变二次确认、大跨度静默更新基准等逻辑，与 Python 版逐条对应
 - DPI 配置：30 秒缓存刷新；菜单显示各档位；写入后自动读回校验（0x12 / 0x67 读、0x40 写）
@@ -105,7 +105,7 @@ cargo run --features png-tools -- --preview-ui .\ui-preview
 | `src/util.rs` | 数据目录、时间、日志、宽字符工具 |
 | `assets/` | app.ico、app.manifest、app.rc（版本/图标/清单） |
 
-## 已做的验证（2026-12-27，本机 2K@125%）
+## 已做的验证（2026-12-28，本机 2K@125%）
 
 - `cargo test`：18 项全过（原有 8 项 + 自绘菜单布局/命中/导航 4 项 + 充电周期/循环次数 4 项 + ClearType 子像素混合 2 项）
 - 真机 MCHOSE A7 Pro（VID 0x5253 / PID 0x1021）：`--cli` 读到 `93%`；`--dpi` 读到两路都是档位 1、
@@ -116,11 +116,11 @@ cargo run --features png-tools -- --preview-ui .\ui-preview
   点击「打开面板」、Esc 关闭均已验证
 - 电量记录窗口：实际窗口 650×825（520×660@125%）渲染；行悬停、滚轮、最小化/最大化/还原/关闭、
   Esc、四边与四角命中测试（可拖拽缩放）均验证；最大化后内容限宽居中
-- 新统计口径：本机当前 573 条记录 → 充电次数 `10`、循环次数 `3`（累计耗电 `361%`）
+- 新统计口径：本机当前 575 条记录 → 充电次数 `10`、循环次数 `3`（累计耗电 `363%`）
 - 字体清晰度：GDI ClearType 子像素渲染（逐通道混合）+ 次要文字对比度提升；真实窗口 650×825 截图核对，改前 / 改后对比见 [整窗](docs/font_compare_full.png) / [3× 放大](docs/font_compare_zoom.png)
 - 托盘图标：`Shell_NotifyIconGetRect` 返回有效矩形；各种图标样式和深浅任务栏配色对照过 Python 版
 - 内存（Release，面板打开，125% 缩放）：Working Set 约 19 MB；私有内存约 4.3 MB
-- 单文件 exe：约 0.90 MiB（942,080 字节）
+- 单文件 exe：约 0.90 MiB（943,104 字节，v2.2.0）
 
 ## 已知限制 / 后续可做
 

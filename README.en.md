@@ -8,13 +8,13 @@
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4" alt="Windows 10/11">
   <img src="https://img.shields.io/badge/language-Rust-DEA584" alt="Rust">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT">
-  <a href="https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest"><img src="https://img.shields.io/badge/release-v2.1.0-blue" alt="release v2.1.0"></a>
+  <a href="https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest"><img src="https://img.shields.io/badge/release-v2.2.0-blue" alt="release v2.2.0"></a>
   <img src="https://img.shields.io/badge/verified%20on-MCHOSE%20A7%20Pro-orange" alt="A7 Pro">
 </p>
 
 A Windows tray utility that needs no vendor suite: it keeps your MCHOSE wireless mouse battery level in the notification area, and also supports switching DPI profiles, starting with Windows and viewing a day-by-day battery history. All communication goes through the vendor-defined HID channel of the official firmware, so there is no need to install MCHOSE M HUB.
 
-**v2.1.0 is a Rust rewrite**: a single ~0.90 MiB exe with no Python or VC runtime dependency. Configuration and battery history are fully compatible with the previous Python version and reuse the data under `%APPDATA%\MchoseBattery`.
+**v2.2.0 is a Rust rewrite** (since v2.1.0): a single ~0.90 MiB exe with no Python or VC runtime dependency. Configuration and battery history are fully compatible with the previous Python version and reuse the data under `%APPDATA%\MchoseBattery`.
 
 <p align="center">
   <img src="rust/docs/panel.png" width="330" alt="Battery panel">
@@ -27,19 +27,22 @@ A Windows tray utility that needs no vendor suite: it keeps your MCHOSE wireless
 
 ## 📦 Download
 
-Download `MCHOSE-Battery-Tray-v2.1.0.exe` from [Releases](https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest) and double-click to run. The app makes no network connections; data is stored only under `%APPDATA%\MchoseBattery`.
+Download `MCHOSE-Battery-Tray-v2.2.0.exe` from [Releases](https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest) and double-click to run. The app makes no network connections; data is stored only under `%APPDATA%\MchoseBattery`.
 
 > The old Python version (v1.0.x) is still available in earlier Releases. The current main branch is the Rust rewrite.
 
-## ✨ What's new in v2.1.0
+## ✨ What's new in v2.2.0
 
+- **Crisper text**: all custom-drawn UI now uses GDI ClearType subpixel antialiasing (blended per R/G/B subpixel) with higher contrast for secondary text.
+- **Retuned typography**: the context menu has larger labels and tighter rows (320 px width, 32 px row height, 14 px labels), making it shorter and denser; the history window dropped its large title, tightened its column headers and day groups, and enlarged labels, dates, times, values and buttons by one notch.
+- **Bilingual README**: Simplified Chinese by default, with an English version.
+- **Rust rewrite**: a single ~0.90 MiB exe with no Python or VC runtime dependency; fully compatible with the old data format.
 - **A brand-new modern context menu**: a custom-drawn layered window with rounded corners and soft shadows, vector icons, hover highlights, switches and check marks, and submenus; it supports arrow keys, Enter and Esc. The "Diagnose device" menu item was removed (the `--scan` CLI is still available for troubleshooting).
 - **A brand-new battery history window**: frameless and rounded, with a custom title bar (drag / edge resize / minimize / maximize / close), overview cards, a latest-drop banner, a day-grouped list with row hover and a scrollbar; it adapts to the system light/dark theme.
 - **Corrected statistics**:
   - **Charges** = charge cycles: one "charge → first drop after unplugging" counts as 1; the +1% steps within the same charge session are not counted again.
   - **Cycles** = total discharged percentage ÷ 100: every accumulated 100% of discharge counts as 1 cycle.
   - Top cards = Total changes / Charges / Cycles.
-- **UI polish**: removed the large title from the history window and tightened the column headers and day-group spacing; text now uses ClearType subpixel antialiasing with higher secondary-text contrast; the context menu has larger labels and tighter rows (32 px row height, 14 px labels), and the history window's labels, dates, times, values and buttons were enlarged as well.
 
 ## 🧩 Features
 
@@ -83,14 +86,14 @@ Download `MCHOSE-Battery-Tray-v2.1.0.exe` from [Releases](https://github.com/San
 Command-line options (for troubleshooting):
 
 ```bat
-MCHOSE-Battery-Tray-v2.1.0.exe --cli          :: read battery once and exit
-MCHOSE-Battery-Tray-v2.1.0.exe --panel        :: start and open the panel
-MCHOSE-Battery-Tray-v2.1.0.exe --history      :: start and open the battery history window
-MCHOSE-Battery-Tray-v2.1.0.exe --menu         :: start and open the context menu
-MCHOSE-Battery-Tray-v2.1.0.exe --scan         :: list candidate HID interfaces and raw replies
-MCHOSE-Battery-Tray-v2.1.0.exe --dpi          :: read DPI configuration
-MCHOSE-Battery-Tray-v2.1.0.exe --set-dpi N    :: switch to profile N (0-5)
-MCHOSE-Battery-Tray-v2.1.0.exe --version      :: print the version
+MCHOSE-Battery-Tray-v2.2.0.exe --cli          :: read battery once and exit
+MCHOSE-Battery-Tray-v2.2.0.exe --panel        :: start and open the panel
+MCHOSE-Battery-Tray-v2.2.0.exe --history      :: start and open the battery history window
+MCHOSE-Battery-Tray-v2.2.0.exe --menu         :: start and open the context menu
+MCHOSE-Battery-Tray-v2.2.0.exe --scan         :: list candidate HID interfaces and raw replies
+MCHOSE-Battery-Tray-v2.2.0.exe --dpi          :: read DPI configuration
+MCHOSE-Battery-Tray-v2.2.0.exe --set-dpi N    :: switch to profile N (0-5)
+MCHOSE-Battery-Tray-v2.2.0.exe --version      :: print the version
 ```
 
 ## 🗂 Data location

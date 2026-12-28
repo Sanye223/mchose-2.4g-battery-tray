@@ -8,13 +8,13 @@
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4" alt="Windows 10/11">
   <img src="https://img.shields.io/badge/language-Rust-DEA584" alt="Rust">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT">
-  <a href="https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest"><img src="https://img.shields.io/badge/release-v2.1.0-blue" alt="release v2.1.0"></a>
+  <a href="https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest"><img src="https://img.shields.io/badge/release-v2.2.0-blue" alt="release v2.2.0"></a>
   <img src="https://img.shields.io/badge/verified%20on-MCHOSE%20A7%20Pro-orange" alt="A7 Pro">
 </p>
 
 一个不依赖厂商套件的 Windows 托盘程序：在任务栏通知区域常驻显示迈从（MCHOSE）无线鼠标的电量，并支持切换 DPI 档位、开机自启、按天查看电量变化记录。所有通信都走官方固件的厂商自定义 HID 通道，无需安装 MCHOSE M HUB。
 
-**v2.1.0 为 Rust 重写版**：单个 exe 约 0.90 MiB，无需 Python 或 VC 运行库；配置与电量历史与旧 Python 版完全兼容，直接沿用 `%APPDATA%\MchoseBattery` 下的数据。
+**v2.2.0 为 Rust 重写版**（自 v2.1.0 起）：单个 exe 约 0.90 MiB，无需 Python 或 VC 运行库；配置与电量历史与旧 Python 版完全兼容，直接沿用 `%APPDATA%\MchoseBattery` 下的数据。
 
 <p align="center">
   <img src="rust/docs/panel.png" width="330" alt="电量面板">
@@ -27,19 +27,22 @@
 
 ## 📦 下载
 
-从 [Releases](https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest) 下载 `MCHOSE-Battery-Tray-v2.1.0.exe`，双击即可运行。程序不联网，数据只保存在 `%APPDATA%\MchoseBattery`。
+从 [Releases](https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest) 下载 `MCHOSE-Battery-Tray-v2.2.0.exe`，双击即可运行。程序不联网，数据只保存在 `%APPDATA%\MchoseBattery`。
 
 > 旧 Python 版（v1.0.x）仍可在历史 Release 中获取；当前主分支为 Rust 重写版本。
 
-## ✨ v2.1.0 更新
+## ✨ v2.2.0 更新
 
+- **文字更清晰**：自绘界面全部改用 GDI ClearType 子像素抗锯齿（按 R/G/B 子像素逐通道混合），并提高次要文字颜色对比度
+- **排版重调**：右键菜单放大字号并收紧行距（320px 宽 / 32px 行高 / 14px 标签，主菜单更矮更紧凑）；电量记录窗口移除大标题、收紧表头与日期分组，标签、日期、时间、数值和按钮文字整体放大一档
+- **双语 README**：默认简体中文，可切换 English
+- **Rust 重写版**：单个 exe 约 0.90 MiB，无需 Python / VC 运行库；数据与旧版完全兼容
 - **全新的现代右键菜单**：自绘分层窗口，圆角 + 柔和阴影、矢量图标、悬停高亮、开关与选中勾选、子菜单；支持方向键 / 回车 / Esc 键盘操作。去掉「诊断设备」菜单项（排查仍可用 `--scan`）
 - **全新的电量记录窗口**：无边框圆角、自绘标题栏（拖动 / 边缘缩放 / 最小化 / 最大化 / 关闭）、概览卡片、最近掉电提示条、按天分组列表、行悬停与滚动条；适配系统深浅色
 - **修正统计口径**：
   - **充电次数** = 充电周期数：一次「充电 → 拔线后第一次掉电」记 1 次，同一轮充电里的 +1% 不重复计
   - **循环次数** = 累计掉电百分比 ÷ 100：每累计耗电 100% 记 1 次
   - 顶部卡片 = 总变化 / 充电次数 / 循环次数
-- **界面细节**：移除记录窗口的大标题，收紧表头和日期分组间距；文字改用 ClearType 子像素抗锯齿并提高次要文字对比度；右键菜单放大字号并收紧行距（32px 行高、14px 标签），记录窗口的标签、日期、时间、数值和按钮文字整体放大一档
 
 ## 🧩 功能
 
@@ -83,14 +86,14 @@
 命令行参数（排查用）：
 
 ```bat
-MCHOSE-Battery-Tray-v2.1.0.exe --cli          :: 读一次电量后退出
-MCHOSE-Battery-Tray-v2.1.0.exe --panel        :: 启动并直接打开面板
-MCHOSE-Battery-Tray-v2.1.0.exe --history      :: 启动并直接打开电量记录窗口
-MCHOSE-Battery-Tray-v2.1.0.exe --menu         :: 启动并直接打开右键菜单
-MCHOSE-Battery-Tray-v2.1.0.exe --scan         :: 打印候选 HID 接口与原始回包
-MCHOSE-Battery-Tray-v2.1.0.exe --dpi          :: 读取 DPI 配置
-MCHOSE-Battery-Tray-v2.1.0.exe --set-dpi N    :: 切换到第 N 档（0-5）
-MCHOSE-Battery-Tray-v2.1.0.exe --version      :: 显示版本
+MCHOSE-Battery-Tray-v2.2.0.exe --cli          :: 读一次电量后退出
+MCHOSE-Battery-Tray-v2.2.0.exe --panel        :: 启动并直接打开面板
+MCHOSE-Battery-Tray-v2.2.0.exe --history      :: 启动并直接打开电量记录窗口
+MCHOSE-Battery-Tray-v2.2.0.exe --menu         :: 启动并直接打开右键菜单
+MCHOSE-Battery-Tray-v2.2.0.exe --scan         :: 打印候选 HID 接口与原始回包
+MCHOSE-Battery-Tray-v2.2.0.exe --dpi          :: 读取 DPI 配置
+MCHOSE-Battery-Tray-v2.2.0.exe --set-dpi N    :: 切换到第 N 档（0-5）
+MCHOSE-Battery-Tray-v2.2.0.exe --version      :: 显示版本
 ```
 
 ## 🗂 数据位置
