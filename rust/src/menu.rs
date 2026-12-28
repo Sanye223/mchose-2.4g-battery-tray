@@ -33,18 +33,18 @@ use crate::win_util;
 const MENU_CLASS: &str = "MchoseBatteryTray.Rust.Menu.v1";
 
 // ---- 尺寸（逻辑像素，乘以 DPI 缩放） ----
-const MENU_W: f32 = 304.0;
-const HEADER_H: f32 = 78.0;
-const ROW_H: f32 = 36.0;
-const SEP_H: f32 = 9.0;
-const PAD_V: f32 = 6.0;
-const SUB_W: f32 = 212.0;
+const MENU_W: f32 = 320.0;
+const HEADER_H: f32 = 86.0;
+const ROW_H: f32 = 32.0;
+const SEP_H: f32 = 6.0;
+const PAD_V: f32 = 4.0;
+const SUB_W: f32 = 224.0;
 const SUB_GAP: f32 = 2.0;
-const SUB_TITLE_H: f32 = 30.0;
-const SUB_PAD_V: f32 = 6.0;
+const SUB_TITLE_H: f32 = 28.0;
+const SUB_PAD_V: f32 = 4.0;
 const SHADOW_MARGIN: f32 = 20.0;
 /// 子菜单顶部与父项顶部的对齐偏移。
-const SUB_TOP_OFFSET: f32 = 6.0;
+const SUB_TOP_OFFSET: f32 = 2.0;
 
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub struct Rect {
@@ -703,8 +703,8 @@ fn draw_chevron(pm: &mut Pixmap, cx: f32, cy: f32, px: f32, color: [u8; 4]) {
 }
 
 fn draw_switch(pm: &mut Pixmap, cx: f32, cy: f32, k: f32, on: bool, p: &MenuPalette) {
-    let w = 34.0 * k;
-    let h = 18.0 * k;
+    let w = 38.0 * k;
+    let h = 20.0 * k;
     let x0 = cx - w / 2.0;
     let y0 = cy - h / 2.0;
     gfx::fill_rrect(pm, x0, y0, w, h, h / 2.0, if on { p.accent } else { p.track });
@@ -748,15 +748,15 @@ fn draw_menu_item(
         );
     }
 
-    let label_px = 13.0 * k;
-    let hint_px = 11.5 * k;
+    let label_px = 14.0 * k;
+    let hint_px = 12.5 * k;
     let label_x;
-    let mut label_max_right = x0 + w - 16.0 * k;
+    let mut label_max_right = x0 + w - 18.0 * k;
     if in_sub {
-        label_x = x0 + 16.0 * k;
+        label_x = x0 + 18.0 * k;
         if item.checked {
-            draw_check(pm, x0 + w - 20.0 * k, cy, 15.0 * k, p.accent, k);
-            label_max_right = x0 + w - 34.0 * k;
+            draw_check(pm, x0 + w - 22.0 * k, cy, 17.0 * k, p.accent, k);
+            label_max_right = x0 + w - 40.0 * k;
         }
     } else {
         let icon_col = if item.danger {
@@ -766,16 +766,16 @@ fn draw_menu_item(
         } else {
             p.sub
         };
-        draw_menu_icon(pm, item.icon, x0 + 26.0 * k, cy, 16.0 * k, icon_col);
-        label_x = x0 + 48.0 * k;
+        draw_menu_icon(pm, item.icon, x0 + 28.0 * k, cy, 18.0 * k, icon_col);
+        label_x = x0 + 52.0 * k;
 
         if let Some(on) = item.toggle {
-            draw_switch(pm, x0 + w - 18.0 * k - 17.0 * k, cy, k, on, p);
-            label_max_right = x0 + w - 18.0 * k - 34.0 * k - 10.0 * k;
+            draw_switch(pm, x0 + w - 20.0 * k - 19.0 * k, cy, k, on, p);
+            label_max_right = x0 + w - 20.0 * k - 38.0 * k - 10.0 * k;
         } else if item.sub.is_some() {
             let chev_col = if highlighted { p.accent } else { p.faint };
-            draw_chevron(pm, x0 + w - 18.0 * k, cy, 14.0 * k, chev_col);
-            let hint_right = x0 + w - 32.0 * k;
+            draw_chevron(pm, x0 + w - 20.0 * k, cy, 16.0 * k, chev_col);
+            let hint_right = x0 + w - 34.0 * k;
             if !item.hint.is_empty() {
                 let hw = gfx::measure_text(&fonts.yahei, &item.hint, hint_px);
                 text_right(pm, &fonts.yahei, &item.hint, hint_right, vbase(&fonts.yahei, hint_px, cy), hint_px, p.sub);
@@ -789,12 +789,12 @@ fn draw_menu_item(
                 pm,
                 &fonts.yahei,
                 &item.hint,
-                x0 + w - 16.0 * k,
+                x0 + w - 18.0 * k,
                 vbase(&fonts.yahei, hint_px, cy),
                 hint_px,
                 p.sub,
             );
-            label_max_right = x0 + w - 16.0 * k - hw - 8.0 * k;
+            label_max_right = x0 + w - 18.0 * k - hw - 8.0 * k;
         }
     }
 
@@ -821,10 +821,10 @@ fn draw_header(pm: &mut Pixmap, main: Rect, h: &MenuHeader, p: &MenuPalette, k: 
     let x0 = main.x0 as f32;
     let y0 = main.y0 as f32;
     let w = main.w();
-    let pad = 14.0 * k;
-    let icon_box = 40.0 * k;
+    let pad = 15.0 * k;
+    let icon_box = 44.0 * k;
     let bx = x0 + pad;
-    let by = y0 + 13.0 * k;
+    let by = y0 + 16.0 * k;
     gfx::fill_rrect(
         pm,
         bx,
@@ -835,8 +835,8 @@ fn draw_header(pm: &mut Pixmap, main: Rect, h: &MenuHeader, p: &MenuPalette, k: 
         if h.low { p.warn_soft } else { p.soft },
     );
     let photo = gfx::mouse_photo(
-        (20.0 * k).round().max(1.0) as u32,
-        (27.0 * k).round().max(1.0) as u32,
+        (22.0 * k).round().max(1.0) as u32,
+        (30.0 * k).round().max(1.0) as u32,
         if h.low { p.warn } else { p.fg },
         h.percent,
     );
@@ -850,8 +850,8 @@ fn draw_header(pm: &mut Pixmap, main: Rect, h: &MenuHeader, p: &MenuPalette, k: 
 
     let text_x = bx + icon_box + 12.0 * k;
     let right = x0 + w - pad;
-    let pct_px = 21.0 * k;
-    let status_px = 11.0 * k;
+    let pct_px = 23.0 * k;
+    let status_px = 12.5 * k;
     let pct_text = match h.percent {
         Some(v) => format!("{v}%"),
         None => "--".to_string(),
@@ -861,14 +861,14 @@ fn draw_header(pm: &mut Pixmap, main: Rect, h: &MenuHeader, p: &MenuPalette, k: 
     let right_w = pct_w.max(status_w);
     let max_text_w = (right - right_w - 10.0 * k - text_x).max(20.0 * k);
 
-    let name_px = 14.5 * k;
-    let sub_px = 11.5 * k;
+    let name_px = 16.0 * k;
+    let sub_px = 13.0 * k;
     let name = gfx::ellipsize(&fonts.yahei_bold, &h.device, name_px, max_text_w);
-    gfx::draw_text(pm, &fonts.yahei_bold, &name, text_x, y0 + 31.0 * k, name_px, p.fg);
+    gfx::draw_text(pm, &fonts.yahei_bold, &name, text_x, y0 + 35.0 * k, name_px, p.fg);
     let subtitle = gfx::ellipsize(&fonts.yahei, &h.subtitle, sub_px, max_text_w);
-    gfx::draw_text(pm, &fonts.yahei, &subtitle, text_x, y0 + 50.0 * k, sub_px, p.sub);
+    gfx::draw_text(pm, &fonts.yahei, &subtitle, text_x, y0 + 57.0 * k, sub_px, p.sub);
 
-    text_right(pm, &fonts.seguisb, &pct_text, right, y0 + 32.0 * k, pct_px, p.fg);
+    text_right(pm, &fonts.seguisb, &pct_text, right, y0 + 36.0 * k, pct_px, p.fg);
     let status_col = if h.percent.is_none() {
         p.sub
     } else if h.charging {
@@ -878,12 +878,12 @@ fn draw_header(pm: &mut Pixmap, main: Rect, h: &MenuHeader, p: &MenuPalette, k: 
     } else {
         p.sub
     };
-    text_right(pm, &fonts.yahei, &h.status, right, y0 + 50.0 * k, status_px, status_col);
+    text_right(pm, &fonts.yahei, &h.status, right, y0 + 57.0 * k, status_px, status_col);
 
     // 电量条
     let bar_x = x0 + pad;
     let bar_w = w - pad * 2.0;
-    let bar_y = y0 + 63.0 * k;
+    let bar_y = y0 + 73.0 * k;
     let bar_h = 4.0 * k;
     gfx::fill_rrect(pm, bar_x, bar_y, bar_w, bar_h, bar_h / 2.0, p.track);
     if let Some(v) = h.percent {
@@ -928,8 +928,8 @@ fn draw_submenu(
         &fonts.yahei_bold,
         &sub.title,
         sr.x0 as f32 + 16.0 * k,
-        vbase(&fonts.yahei_bold, 11.0 * k, title_cy),
-        11.0 * k,
+        vbase(&fonts.yahei_bold, 12.0 * k, title_cy),
+        12.0 * k,
         p.sub,
     );
     for (i, row) in sub.rows.iter().enumerate() {

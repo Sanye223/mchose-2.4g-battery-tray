@@ -594,7 +594,7 @@ impl App {
             13.0 * k,
             p.accent,
         );
-        let title_px = 12.5 * k;
+        let title_px = 13.0 * k;
         let tbase = vbase(&fonts.yahei_bold, title_px, tb_h / 2.0);
         let tx = ix + icon_sz + 8.0 * k;
         let pen = gfx::draw_text(&mut pm, &fonts.yahei_bold, "电量记录", tx, tbase, title_px, p.fg);
@@ -605,14 +605,14 @@ impl App {
         };
         let dev_full = format!("· {dev_text}");
         let avail = (min_x - 10.0 * k - pen - 8.0 * k).max(0.0);
-        let dev = gfx::ellipsize(&fonts.yahei, &dev_full, 11.5 * k, avail);
+        let dev = gfx::ellipsize(&fonts.yahei, &dev_full, 12.0 * k, avail);
         gfx::draw_text(
             &mut pm,
             &fonts.yahei,
             &dev,
             pen + 8.0 * k,
             tbase,
-            11.5 * k,
+            12.0 * k,
             p.sub,
         );
         // 标题栏底部分隔线
@@ -620,7 +620,7 @@ impl App {
 
         // ---------------- 标题区 ----------------
         // 不显示大标题，直接以设备状态行开头。
-        let sub_px = 12.0 * k;
+        let sub_px = 12.5 * k;
         let sub_top = tb_h + 15.0 * k;
         let dev_name = if self.state.device.is_empty() {
             "2.4G 设备".to_string()
@@ -668,7 +668,7 @@ impl App {
                 label,
                 cx0 + 13.0 * k,
                 cards_top + 9.0 * k,
-                11.0 * k,
+                11.5 * k,
                 p.sub,
             );
             let num_px = 21.0 * k;
@@ -689,7 +689,7 @@ impl App {
                 "次",
                 cx0 + 13.0 * k + nw + 4.0 * k,
                 cards_top + 47.0 * k,
-                10.5 * k,
+                11.0 * k,
                 p.sub,
             );
             // 右侧淡色圆形图标
@@ -723,7 +723,7 @@ impl App {
             let ts = last.t.get(5..).unwrap_or(&last.t);
             gfx::fill_circle(&mut pm, m + 19.0 * k, bcy, 11.0 * k, p.drop_soft);
             draw_trend_icon(&mut pm, m + 19.0 * k, bcy, false, 12.0 * k, p.drop);
-            let px = 11.5 * k;
+            let px = 12.0 * k;
             let x = gfx::draw_text(
                 &mut pm,
                 &fonts.yahei_bold,
@@ -753,8 +753,8 @@ impl App {
                     &fonts.yahei,
                     &consumed,
                     right,
-                    vbase(&fonts.yahei, 10.5 * k, bcy),
-                    10.5 * k,
+                    vbase(&fonts.yahei, 11.0 * k, bcy),
+                    11.0 * k,
                     p.sub,
                 );
             }
@@ -773,8 +773,8 @@ impl App {
                 &fonts.yahei,
                 "还没有掉电记录",
                 m + 37.0 * k,
-                vbase(&fonts.yahei, 11.5 * k, bcy),
-                11.5 * k,
+                vbase(&fonts.yahei, 12.0 * k, bcy),
+                12.0 * k,
                 p.sub,
             );
         }
@@ -813,8 +813,8 @@ impl App {
             &fonts.yahei_bold,
             "变化明细",
             card_x + 16.0 * k,
-            vbase(&fonts.yahei_bold, 13.0 * k, title_cy),
-            13.0 * k,
+            vbase(&fonts.yahei_bold, 13.5 * k, title_cy),
+            13.5 * k,
             p.fg,
         );
         text_right(
@@ -822,8 +822,8 @@ impl App {
             &fonts.yahei,
             "按时间倒序",
             card_x + card_w2 - 16.0 * k,
-            vbase(&fonts.yahei, 10.5 * k, title_cy),
-            10.5 * k,
+            vbase(&fonts.yahei, 11.0 * k, title_cy),
+            11.0 * k,
             p.faint,
         );
 
@@ -843,7 +843,7 @@ impl App {
         let col_change = 76.0 * k;
         let col_delta = 168.0 * k;
         let col_kind = 224.0 * k;
-        let col_px = 10.5 * k;
+        let col_px = 11.0 * k;
         let col_cy = list_top + head_h - 15.0 * k;
         let col_base = vbase(&fonts.yahei, col_px, col_cy);
         gfx::draw_text(&mut pm, &fonts.yahei, "时间", view_xf + col_time, col_base, col_px, p.faint);
@@ -938,7 +938,7 @@ impl App {
                 14.0 * k,
                 p.fg,
             );
-            let line_px = 11.5 * k;
+            let line_px = 12.0 * k;
             gfx::draw_text_center(
                 &mut cpm,
                 &fonts.yahei,
@@ -982,7 +982,7 @@ impl App {
                                 p.accent,
                             );
                             if let Some(wd) = weekday {
-                                let chip_px = 10.5 * k;
+                                let chip_px = 11.0 * k;
                                 let cw = gfx::measure_text(&fonts.yahei, wd, chip_px) + 16.0 * k;
                                 let chh = 20.0 * k;
                                 let cx0 = x + 8.0 * k;
@@ -1011,8 +1011,8 @@ impl App {
                                 &fonts.yahei,
                                 &count_txt,
                                 view_wf - 6.0 * k,
-                                vbase(&fonts.yahei, 10.5 * k, cy),
-                                10.5 * k,
+                                vbase(&fonts.yahei, 11.0 * k, cy),
+                                11.0 * k,
                                 p.faint,
                             );
                         }
@@ -1035,7 +1035,7 @@ impl App {
                                 );
                             }
                             let cy = ry + rh / 2.0;
-                            let time_px = 12.0 * k;
+                            let time_px = 12.5 * k;
                             gfx::draw_text(
                                 &mut cpm,
                                 &fonts.segoe,
@@ -1046,7 +1046,7 @@ impl App {
                                 p.sub,
                             );
 
-                            let val_px = 12.5 * k;
+                            let val_px = 13.0 * k;
                             let vbase_v = vbase(&fonts.segoe, val_px, cy);
                             let x = gfx::draw_text(
                                 &mut cpm,
@@ -1085,7 +1085,7 @@ impl App {
                                 (p.sub, p.hover)
                             };
                             let dtxt = format!("{delta:+}%");
-                            let dpx = 11.0 * k;
+                            let dpx = 11.5 * k;
                             let dw = gfx::measure_text(&fonts.seguisb, &dtxt, dpx);
                             let pw = dw + 16.0 * k;
                             let ph = 20.0 * k;
@@ -1120,13 +1120,13 @@ impl App {
                                 &fonts.yahei,
                                 kind,
                                 col_kind,
-                                vbase(&fonts.yahei, 11.5 * k, cy),
-                                11.5 * k,
+                                vbase(&fonts.yahei, 12.0 * k, cy),
+                                12.0 * k,
                                 dcol,
                             );
 
                             if !mode.is_empty() {
-                                let mpx = 11.0 * k;
+                                let mpx = 11.5 * k;
                                 let mw = gfx::measure_text(&fonts.yahei, mode, mpx);
                                 let max_w = (view_wf - 6.0 * k - col_kind - 46.0 * k).max(40.0 * k);
                                 let mtxt = if mw > max_w {
@@ -1257,7 +1257,7 @@ impl App {
             if clear_hover { p.warn } else { p.border },
         );
         let clear_fg = if clear_hover { p.warn } else { p.fg };
-        let cpx = 12.0 * k;
+        let cpx = 12.5 * k;
         let label_w = gfx::measure_text(&fonts.yahei, "清空记录", cpx);
         let content_w = 16.0 * k + 8.0 * k + label_w;
         let c0 = clear_x + (clear_w - content_w) / 2.0;
@@ -1289,7 +1289,7 @@ impl App {
             "关闭",
             close_xb + close_w / 2.0,
             btn_y + btn_h / 2.0,
-            12.5 * k,
+            13.0 * k,
             p.on_accent,
         );
 
