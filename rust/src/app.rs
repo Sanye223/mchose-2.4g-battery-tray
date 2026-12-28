@@ -7,16 +7,17 @@ use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{GetLastError, HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::Shell::{
     Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY,
     NOTIFYICONDATAW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, KillTimer,
-    LoadCursorW, PostMessageW, PostQuitMessage, RegisterClassExW, RegisterWindowMessageW,
-    SetTimer, TranslateMessage, CS_HREDRAW, CS_VREDRAW, IDC_ARROW, MSG, WM_CLOSE, WM_DESTROY,
-    WM_ENDSESSION, WM_QUERYENDSESSION, WM_SETTINGCHANGE, WM_THEMECHANGED, WM_TIMER,
-    WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
+    LoadCursorW, PeekMessageW, PostMessageW, PostQuitMessage, PostThreadMessageW, RegisterClassExW,
+    RegisterWindowMessageW, SetTimer, TranslateMessage, CS_HREDRAW, CS_VREDRAW, IDC_ARROW, MSG,
+    PM_NOREMOVE, PM_REMOVE, WM_CLOSE, WM_DESTROY, WM_ENDSESSION, WM_NULL, WM_QUERYENDSESSION,
+    WM_SETTINGCHANGE, WM_THEMECHANGED, WM_TIMER, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
 };
 
 use crate::config::{self, Config, HistoryEntry, MAX_HISTORY, MAX_JUMP, RECORD_MAX_DELTA};
@@ -224,6 +225,15 @@ impl App {
             return 1;
         }
         self.tray_hwnd = hwnd;
+
+        // 通知 Windows 进程启动已完成：否则系统会一直显示“正在启动”的转圈光标
+        // （IDC_APPSTARTING），并延续到第一次弹出菜单/面板时。
+        let mut startup_msg: MSG = unsafe { std::mem::zeroed() };
+        unsafe {
+            PeekMessageW(&mut startup_msg, 0, 0, 0, PM_NOREMOVE);
+            PostThreadMessageW(GetCurrentThreadId(), WM_NULL, 0, 0);
+            PeekMessageW(&mut startup_msg, 0, WM_NULL, WM_NULL, PM_REMOVE);
+        }
 
         self.light_taskbar = win_util::taskbar_is_light();
         self.paint_tray(true);

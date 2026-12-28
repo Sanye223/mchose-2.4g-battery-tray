@@ -13,9 +13,9 @@ use windows_sys::Win32::Graphics::Gdi::{
 };
 use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, SetProcessDpiAwarenessContext};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateIconIndirect, DestroyIcon, GetSystemMetrics, MessageBoxW, SystemParametersInfoW,
-    UpdateLayeredWindow, HICON, ICONINFO, MB_ICONQUESTION, MB_YESNO, SPI_GETWORKAREA,
-    ULW_ALPHA,
+    CreateIconIndirect, DestroyIcon, GetSystemMetrics, LoadCursorW, MessageBoxW, PeekMessageW,
+    SetCursor, SystemParametersInfoW, UpdateLayeredWindow, HICON, ICONINFO, IDC_ARROW,
+    MB_ICONQUESTION, MB_YESNO, MSG, PM_NOREMOVE, SPI_GETWORKAREA, ULW_ALPHA,
 };
 use winreg::enums::{HKEY_CURRENT_USER, KEY_SET_VALUE};
 use winreg::RegKey;
@@ -44,6 +44,18 @@ pub fn dpi_scale() -> f32 {
         dpi as f32 / 96.0
     } else {
         1.0
+    }
+}
+
+/// 通知 Windows 进程启动阶段已结束，并把光标切回普通箭头。
+///
+/// 托盘程序平时没有可见窗口，系统会把首次弹出的菜单/面板当作“正在启动”的窗口，
+/// 在鼠标移动前一直显示转圈或忙碌光标；在首个可见窗口显示后调用本函数即可清除。
+pub fn dismiss_startup_cursor() {
+    unsafe {
+        let mut msg: MSG = std::mem::zeroed();
+        PeekMessageW(&mut msg, 0, 0, 0, PM_NOREMOVE);
+        SetCursor(LoadCursorW(0, IDC_ARROW));
     }
 }
 

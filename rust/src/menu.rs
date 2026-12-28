@@ -13,12 +13,12 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, BringWindowToTop, CreateWindowExW, DefWindowProcW, DestroyWindow,
     DispatchMessageW, GetCursorPos, GetForegroundWindow, GetMessageW, IsWindow, LoadCursorW,
-    PostMessageW, PostQuitMessage, RegisterClassExW, SetForegroundWindow, SetWindowPos, ShowWindow,
-    TranslateMessage, HWND_TOPMOST, IDC_ARROW, MSG, SWP_NOMOVE, SWP_NOSIZE, SW_SHOW, WA_INACTIVE,
-    WM_ACTIVATE, WM_CAPTURECHANGED, WM_CLOSE, WM_ERASEBKGND, WM_KEYDOWN,
+    PostMessageW, PostQuitMessage, RegisterClassExW, SetCursor, SetForegroundWindow, SetWindowPos,
+    ShowWindow, TranslateMessage, HWND_TOPMOST, IDC_ARROW, MSG, SWP_NOMOVE, SWP_NOSIZE, SW_SHOW,
+    WA_INACTIVE, WM_ACTIVATE, WM_CAPTURECHANGED, WM_CLOSE, WM_ERASEBKGND, WM_KEYDOWN,
     WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NULL, WM_PAINT,
-    WM_RBUTTONDOWN, WM_SYSKEYDOWN, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-    WS_POPUP,
+    WM_RBUTTONDOWN, WM_SETCURSOR, WM_SYSKEYDOWN, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_TOOLWINDOW,
+    WS_EX_TOPMOST, WS_POPUP,
 };
 
 use crate::app::{
@@ -1211,6 +1211,9 @@ impl App {
             BringWindowToTop(hwnd);
             SetFocus(hwnd);
             SetCapture(hwnd);
+            // 菜单通常是进程的第一个可见窗口：激活并抓取鼠标后立刻清除
+            // “正在启动”的转圈光标，不等下一条鼠标移动消息。
+            win_util::dismiss_startup_cursor();
         }
 
         // 菜单自身的模态消息循环（类似 TrackPopupMenuEx）。
@@ -1567,6 +1570,15 @@ impl App {
                 0
             }
             WM_MOUSEWHEEL => 0,
+            WM_SETCURSOR => {
+                // 菜单没有标题栏或可缩放边框，光标始终用箭头。
+                // DefWindowProc 的默认处理在首次弹出/带捕获的多层窗口上可能保留
+                // 系统等待光标，因此显式设置并吞掉该消息。
+                unsafe {
+                    SetCursor(LoadCursorW(0, IDC_ARROW));
+                }
+                1
+            }
             WM_KEYDOWN | WM_SYSKEYDOWN => {
                 if self.menu_key(wparam as u32) {
                     0

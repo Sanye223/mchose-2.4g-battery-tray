@@ -251,6 +251,7 @@ impl App {
             SetForegroundWindow(hwnd);
             BringWindowToTop(hwnd);
             SetFocus(hwnd);
+            win_util::dismiss_startup_cursor();
             SetTimer(hwnd, TIMER_FADE, 20, None);
             SetTimer(hwnd, TIMER_TOPMOST, 1400, None);
         }
