@@ -1,11 +1,11 @@
 # 2.4G 电量托盘 · Rust 版
 
-这是「2.4G 电量托盘」的 Rust 重写版（v2.2.0），当前主分支只保留 Rust 实现。
+这是「2.4G 电量托盘」的 Rust 重写版（v2.2.1），当前主分支只保留 Rust 实现。
 旧的 Python 版仍可从 v1.x 的 Git 标签与 [历史 Release](https://github.com/Sanye223/mchose-2.4g-battery-tray/releases) 获取。
 
-当前版本：**v2.2.0**
+当前版本：**v2.2.1**
 
-- 发布文件：[GitHub Releases](https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest)（`MCHOSE-Battery-Tray-v2.2.0.exe`）
+- 发布文件：[GitHub Releases](https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest)（`MCHOSE-Battery-Tray-v2.2.1.exe`）
 - 体积：约 **0.90 MiB**（单文件、静态 CRT，不依赖 Python / VC 运行库）
 - 界面预览：[面板](docs/panel.png) · [右键菜单](docs/menu.png) · [DPI 子菜单](docs/menu_submenu.png) · [电量记录窗口](docs/history.png) · [浅色记录窗口](docs/history_light.png)
 
@@ -118,9 +118,10 @@ cargo run --features png-tools -- --preview-ui .\ui-preview
   Esc、四边与四角命中测试（可拖拽缩放）均验证；最大化后内容限宽居中
 - 新统计口径：本机当前 575 条记录 → 充电次数 `10`、循环次数 `3`（累计耗电 `363%`）
 - 字体清晰度：GDI ClearType 子像素渲染（逐通道混合）+ 次要文字对比度提升；真实窗口 650×825 截图核对，改前 / 改后对比见 [整窗](docs/font_compare_full.png) / [3× 放大](docs/font_compare_zoom.png)
+- 光标修复（v2.2.1）：菜单、面板、记录窗口首次显示并激活后明确设置箭头光标并处理 `WM_SETCURSOR`，同时清理系统启动反馈；隔离实例实测首次打开菜单后光标为普通箭头、菜单无卡顿
 - 托盘图标：`Shell_NotifyIconGetRect` 返回有效矩形；各种图标样式和深浅任务栏配色对照过 Python 版
 - 内存（Release，面板打开，125% 缩放）：Working Set 约 19 MB；私有内存约 4.3 MB
-- 单文件 exe：约 0.90 MiB（943,104 字节，v2.2.0）
+- 单文件 exe：约 0.90 MiB（943,616 字节，v2.2.1）
 
 ## 已知限制 / 后续可做
 
