@@ -1,45 +1,43 @@
 # 交接说明 · 2.4G 电量托盘
 
-最后更新：2026-12-28
+最后更新：2026-12-29
 
 这份文档写给接手这个仓库的人（或后续 AI 代理），用来快速了解当前状态、约定和容易踩的坑。项目规则以 [AGENTS.md](AGENTS.md) 为准，功能说明见 [README.md](README.md)（中文）与 [README.en.md](README.en.md)（English），开发细节见 [rust/README.md](rust/README.md)。
 
 ## 一句话现状
 
-**v2.2.1 已发布**，代码、文档、GitHub Release 和本地运行程序均为 2.2.1，没有已知的阻塞问题。最近的改动是修复首次打开右键菜单时鼠标转圈。
+**v2.2.2 已发布**，代码、文档、GitHub Release 和本地运行程序均为 2.2.2，没有已知的阻塞问题。最近的改动是新增「关于」窗口、统一署名为 Sanye233，并把自绘界面的点击操作改为松开鼠标时触发。
 
 ## 当前发布状态
 
 | 项目 | 值 |
 |---|---|
-| 版本 | v2.2.1 |
-| 主分支 HEAD | `8f7af07`（`release: v2.2.1 — 修复首次打开右键菜单时光标转圈`） |
+| 版本 | v2.2.2 |
+| 主分支 HEAD | `fd1aa51`（`release: v2.2.2 — 松开鼠标触发、关于窗口与署名`） |
 | 远程 | https://github.com/Sanye223/mchose-2.4g-battery-tray （`origin`，`main`） |
-| 标签 | `v2.2.1`（附注标签 annotated tag），已推送；v2.2.0 及更早标签不要改动 |
-| Release | https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/tag/v2.2.1 （非 draft、非 prerelease，已设为 latest） |
-| 发布附件 | `MCHOSE-Battery-Tray-v2.2.1.exe`，**943,616 字节** |
-| SHA-256 | `7bfadb380deb4ffc3a28b982fd58756b4f36525494c92302e8ef6ac2d7ffd620` |
-| 本地运行文件 | `dist\2.4G电量托盘-Rust.exe`，与发布附件同哈希，正在运行（抓取时 PID 26700） |
+| 标签 | `v2.2.2`（附注标签 annotated tag），已推送；v2.2.1 及更早标签不要改动 |
+| Release | https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/tag/v2.2.2 （非 draft、非 prerelease，已设为 latest；release id `501501192`） |
+| 发布附件 | `MCHOSE-Battery-Tray-v2.2.2.exe`，**954,880 字节** |
+| SHA-256 | `6fbd692d7f22cf4c75fe253c2698a03929d5f3497de0ab21859b520a808d4539` |
+| 本地运行文件 | `dist\2.4G电量托盘-Rust.exe`，与发布附件同哈希，正在运行（抓取时 PID 21488） |
 
 本地工作目录：`C:\Users\22386\Desktop\2.4G电量托盘`。
 
-`git status` 预期只有 `?? video/`（见下文「视频投稿」）；源码与 v2.2.1 完全一致。
+`git status` 预期干净；`video/` 是用户自己的本地目录（不计入版本库），**不要检查、修改、提交或删除**，用户投稿后会自行删除。源码与 v2.2.2 一致。
 
-## 最近改动：v2.2.1 光标修复
+## 最近改动：v2.2.2
 
-问题：第一次右键打开托盘菜单后，鼠标光标显示「转圈 / 忙碌」，但菜单并不卡顿。
+- **松开鼠标才触发**：自绘界面的按钮与命令全部改为「按下只记录目标，松开且仍在同一目标上才执行」，按下后移到其他项、空白处或窗口外再松开不触发。
+  - `rust/src/menu.rs`：主菜单 / 子菜单项；点击菜单外空白、右键 / 中键关闭也都改为松开时生效。文字分隔线不触发；悬停展开子菜单与键盘回车 / Esc 不变。
+  - `rust/src/panel.rs`：关闭、立即刷新按钮（新增 `pressed` 状态）。
+  - `rust/src/history_ui.rs`：标题栏最小化 / 最大化 / 关闭、底部清空 / 关闭按钮、滚动条空白处上 / 下翻页（新增 `pressed` 状态）；滚动条滑块仍是按下开始拖动、松开结束。
+  - `rust/src/about.rs`：关闭按钮与仓库链接同样是松开同一目标才触发。
+  - `rust/src/app.rs`：托盘左键 / 右键原本就是 `WM_LBUTTONUP` / `WM_RBUTTONUP`，未改。鼠标滚轮、系统标题栏拖动和系统 MessageBox（清空确认）保持系统行为。
+- **关于窗口**（新增 `rust/src/about.rs`）：右键菜单分隔线后、退出前新增「关于」项，右侧显示 `v2.2.2`（命令 `CMD_ABOUT = 160`）。窗口为 WS_POPUP + 自绘，跟随系统深浅色；左上角是**满电鼠标图标**（`mouse_photo(..., Some(100))`，与菜单头部同一套），显示程序名、版本（`CARGO_PKG_VERSION`）、两行简介、可点击的「发布仓库：GitHub.com」（`ShellExecuteW("open", GITHUB_URL)` 用默认浏览器打开）、`MIT License · © 2026 Sanye233` 与「关闭」按钮；Esc 关闭。标题 16px 粗体、正文 / 按钮 14px（与右键菜单项字号对齐），@125% 客户区 475×343。
+- **署名**：关于窗口、根目录中英文 README、`rust/README.md` 与 `rust/assets/app.rc` 的 `LegalCopyright`（`Copyright (C) 2026 Sanye233`）已更新。根目录和 `rust/` 下的 `LICENSE` 文件仍为上游历史署名 `Copyright (c) 2026 Ferris-echo`，未改；如需修改先征询用户。
+- **截图与文档**：`rust/docs/menu.png` 重新生成（含「关于 v2.2.2」）；`rust/docs/about.png` 为本机实机截图（含「发布仓库：GitHub.com」与满电图标）。版本号 `2.2.2` 已同步到 `rust/Cargo.toml`、`rust/Cargo.lock`、`rust/assets/app.rc`（文件 / 产品版本 `2.2.2.0`）、两份根 README（徽章、下载名、CLI 示例、更新日志）与 `rust/README.md`。
 
-原因：菜单首次弹出时没有明确接管光标，系统沿用了启动 / 忙碌反馈光标；鼠标移动后才恢复箭头。
-
-修复（提交 `4ebc48d`，包含在 v2.2.1 中）：
-
-- `rust/src/menu.rs`：菜单显示、激活并设置捕获之后通知系统启动结束并设置箭头；处理 `WM_SETCURSOR`，始终使用 `IDC_ARROW`。
-- `rust/src/app.rs`：窗口创建后清理启动反馈消息。
-- `rust/src/panel.rs`、`rust/src/history_ui.rs`、`rust/src/win_util.rs`：面板与电量记录窗口首次显示时同样清理系统反馈光标。
-
-验证方式：隔离数据目录与互斥量启动测试实例，用 Win32 消息弹出菜单后观察实际光标句柄；修复后菜单内为普通箭头、菜单不卡顿。**没有改鼠标 DPI，没有改菜单命令或交互逻辑。**
-
-v2.2.0 及更早的内容（自绘现代菜单、电量记录窗口、统计口径、ClearType 字体优化、双语 README）仍在，不要回退。完整版本历史见 `git log` 与 GitHub Releases。
+v2.2.1 的光标修复与 v2.2.0 及更早的内容（自绘现代菜单、电量记录窗口、统计口径、ClearType 字体优化、双语 README）仍在，不要回退。完整版本历史见 `git log` 与 GitHub Releases。
 
 ## 功能与架构速览
 
@@ -52,6 +50,7 @@ v2.2.0 及更早的内容（自绘现代菜单、电量记录窗口、统计口�
 | `rust/src/menu.rs` | 自绘右键菜单：布局、绘制、子菜单、悬停/键盘 |
 | `rust/src/history_ui.rs` | 电量记录窗口、统计、列表滚动、清空 |
 | `rust/src/panel.rs` | 左键电量面板 |
+| `rust/src/about.rs` | 关于窗口（版本、简介、发布仓库链接、满电鼠标图标、深浅色） |
 | `rust/src/gfx.rs` | tiny-skia 图形、GDI 字体缓存、ClearType 蒙版、托盘图标、模糊 |
 | `rust/src/hid.rs` | SetupAPI/HID 枚举、电量与 DPI 协议（协议敏感） |
 | `rust/src/config.rs` | `tray.json` / `history.json` 兼容读写与过滤阈值 |
@@ -73,7 +72,7 @@ Cargo：`C:\Users\22386\.cargo\bin\cargo.exe`（在 `rust/` 目录下运行）�
 
 ```powershell
 cd rust
-cargo test                        # 当前 18 项，全部通过
+cargo test                        # 当前 23 项，全部通过
 cargo check
 cargo check --features png-tools
 cargo build --release             # 生成 target\release\mchose-battery-tray.exe
@@ -89,7 +88,7 @@ cargo run --release --features png-tools -- --preview-ui "$env:TEMP\mchose-previ
 
 其他 `png-tools` 工具：`--capture-rect`、`--dump-icons`。
 
-**注意（截至本文写作时）**：`rust\target\release\mchose-battery-tray.exe` 是视频制作时带 `png-tools` 的预览构建（16:46，SHA-256 以 `ff48828b...` 开头），与正式发布文件不同。发新版本前务必重新运行 `cargo build --release`，并用 `--version`、文件大小、哈希核对，不要直接拿它发布。
+**注意**：`cargo run --release --features png-tools` 会把 `rust\target\release\mchose-battery-tray.exe` 覆盖成带 `png-tools` 的开发构建，与正式发布文件不同。发新版本前务必重新运行 `cargo build --release`，并用 `--version`、文件版本、文件大小、哈希核对，不要直接拿预览构建发布。当前 `target\release\mchose-battery-tray.exe` 与 `dist` 均为正式版 v2.2.2（954,880 字节）。
 
 ## 隔离测试与真实数据保护
 
@@ -115,7 +114,7 @@ rust\target\release\mchose-battery-tray.exe --history
 
 不要改写已推送的提交、标签或 Release 资产。用户没有明确要求时，不要自行升级版本或发布。
 
-1. 确认 `git status` 干净、`cargo test`（18 项）全部通过；改了 `png-tools` 代码再跑 `cargo check --features png-tools`。
+1. 确认 `git status` 干净、`cargo test`（23 项）全部通过；改了 `png-tools` 代码再跑 `cargo check --features png-tools`。
 2. 同步版本号：`rust/Cargo.toml`、`rust/Cargo.lock`（Cargo 自动更新）、`rust/assets/app.rc`（`FILEVERSION`、`PRODUCTVERSION`、`FileVersion`、`ProductVersion`）、根目录中英文 README 的徽章 / 下载文件名 / CLI 示例 / 更新日志、`rust/README.md`。
 3. `cargo build --release`；核对 `--version`、文件版本、图标资源、文件大小与 SHA-256。不要用带 `png-tools` 的构建发布。
 4. 部署到本地运行位置：确认并停止旧的 `dist\2.4G电量托盘-Rust.exe` 实例，复制新 exe 到 `dist\`，重新启动并检查进程、日志和托盘。**正在运行的 dist exe 被锁定不能作为上传源。**
@@ -145,7 +144,7 @@ GitHub 账号 `Sanye223`，本机凭据由 Git Credential Manager 提供（`git 
 ## 接手后建议先做的事
 
 1. 读 `AGENTS.md`（规则）、`README.md`（用户视角）和本文件。
-2. `git status` / `git log -5 --oneline --decorate` 确认仍在 `8f7af07`（或之后的新提交），且 `video/` 未被误加入。
+2. `git status` / `git log -5 --oneline --decorate` 确认仍在 `fd1aa51`（或之后的新提交）；不要误处理 `video/`。
 3. 如需改代码：先 `cargo test`，改完再测；涉及 UI 时重新生成 `rust/docs/` 截图并同步两份 README。
-4. 如用户要发新版本：按上面的发布流程走，不要复用 v2.2.1 的标签或资产。
+4. 如用户要发新版本：按上面的发布流程走，不要复用 v2.2.2 的标签或资产。
 5. 如用户要处理视频：先看本地 `video/HANDOFF.md`，上传由用户完成。
