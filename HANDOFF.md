@@ -13,13 +13,13 @@
 | 项目 | 值 |
 |---|---|
 | 版本 | v2.4.0 |
-| 主分支 HEAD | `release: v2.4.0 — 电量记录日期折叠与紧凑统计卡片` 对应的发布提交及其后的文档提交（以 `git log -1` 为准） |
+| 主分支 HEAD | `ea0a8f1`（`release: v2.4.0 — 电量记录日期折叠与紧凑统计卡片`）及其后的文档提交（以 `git log -1` 为准） |
 | 远程 | https://github.com/Sanye223/mchose-2.4g-battery-tray （`origin`，`main`） |
-| 标签 | `v2.4.0`（附注标签 annotated tag），已推送；v2.3.1 及更早标签不要改动 |
-| Release | https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/tag/v2.4.0 （非 draft、非 prerelease，已设为 latest） |
+| 标签 | `v2.4.0`（附注标签 annotated tag，标签对象 `75e6326`，指向 `ea0a8f1`），已推送；v2.3.1 及更早标签不要改动 |
+| Release | https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/tag/v2.4.0 （非 draft、非 prerelease，已设为 latest；release id `502630944`） |
 | 发布附件 | `MCHOSE-Battery-Tray-v2.4.0.exe`，**991,744 字节** |
 | SHA-256 | `de4649edc343199338337d1f999d5ec24319a10f66677da6f728c9ad610aea10` |
-| 发布附件验证 | 已重新下载发布附件：991,744 字节，SHA-256 与上一致 |
+| 发布附件验证 | 已重新下载发布附件：991,744 字节，SHA-256 与上一致；附件 id `966002219` |
 | 本地运行文件 | `dist\2.4G电量托盘-Rust.exe`，与发布附件同哈希，正在运行（PID 30956，v2.4.0） |
 
 本地工作目录：`C:\Users\22386\Desktop\2.4G电量托盘`。
