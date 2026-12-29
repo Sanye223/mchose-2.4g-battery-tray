@@ -13,13 +13,13 @@
 | 项目 | 值 |
 |---|---|
 | 版本 | v2.4.1 |
-| 主分支 HEAD | `release: v2.4.1 — DirectWrite 灰度字体与内嵌 Inter` 对应的发布提交及其后的文档提交（以 `git log -1` 为准） |
+| 主分支 HEAD | `9fce6f5`（`release: v2.4.1 — DirectWrite 灰度字体与内嵌 Inter`）及其后的文档提交（以 `git log -1` 为准） |
 | 远程 | https://github.com/Sanye223/mchose-2.4g-battery-tray （`origin`，`main`） |
-| 标签 | `v2.4.1`（附注标签 annotated tag），已推送；v2.4.0 及更早标签不要改动 |
-| Release | https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/tag/v2.4.1 （非 draft、非 prerelease，已设为 latest） |
+| 标签 | `v2.4.1`（附注标签 annotated tag，标签对象 `c416313`，指向 `9fce6f5`），已推送；v2.4.0 及更早标签不要改动 |
+| Release | https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/tag/v2.4.1 （非 draft、非 prerelease，已设为 latest；release id `502694032`） |
 | 发布附件 | `MCHOSE-Battery-Tray-v2.4.1.exe`，**1,076,736 字节** |
 | SHA-256 | `3d8921a16e46cbd0bb10fc6cebb06128ab7957063b7330b2d63ae578581bf73f` |
-| 发布附件验证 | 已重新下载发布附件：1,076,736 字节，SHA-256 与上一致 |
+| 发布附件验证 | 已重新下载发布附件：1,076,736 字节，SHA-256 与上一致；附件 id `966235049` |
 | 本地运行文件 | `dist\2.4G电量托盘-Rust.exe`，与发布附件同哈希，正在运行（PID 11200，v2.4.1） |
 
 本地工作目录：`C:\Users\22386\Desktop\2.4G电量托盘`。
