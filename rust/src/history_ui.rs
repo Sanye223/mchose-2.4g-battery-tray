@@ -2,6 +2,7 @@
 //! 支持鼠标滚轮、拖动滚动条、清空确认、拖动边缘调整大小、最小化/最大化/关闭。
 //! 数据与 Python 版 history.json 兼容。
 
+use std::collections::{HashMap, HashSet};
 use std::mem::size_of;
 use std::ptr;
 
@@ -57,6 +58,9 @@ const HOVER_TITLE_CLOSE: u8 = 5;
 const PRESS_SCROLL_UP: u8 = 6;
 const PRESS_SCROLL_DOWN: u8 = 7;
 const PRESS_THUMB: u8 = 8;
+const HOVER_FOLD_ALL: u8 = 9;
+/// 打开窗口时默认展开最近几天（按日期分组）。
+const DEFAULT_EXPANDED_DAYS: usize = 3;
 
 /// 只有按下和松开都落在同一个目标上才触发。
 fn release_activates(pressed: u8, released: u8) -> u8 {
@@ -65,6 +69,34 @@ fn release_activates(pressed: u8, released: u8) -> u8 {
     } else {
         HOVER_NONE
     }
+}
+
+/// 日期分组是否展开。`fold_state` 里没有记录的日期默认折叠。
+fn day_expanded(fold_state: &HashMap<String, bool>, date: &str) -> bool {
+    fold_state.get(date).copied().unwrap_or(false)
+}
+
+/// 最近几天默认展开；用户已手动切换过的日期保留其选择，其余日期默认折叠。
+fn ensure_recent_expanded(fold_state: &mut HashMap<String, bool>, recent_dates: &[String]) {
+    for date in recent_dates {
+        fold_state.entry(date.clone()).or_insert(true);
+    }
+}
+
+/// 历史记录中最近的若干个不同日期，按从新到旧排列。
+fn recent_history_days(history: &[config::HistoryEntry], count: usize) -> Vec<String> {
+    let mut days: Vec<String> = Vec::new();
+    for e in history.iter().rev() {
+        if days.len() >= count {
+            break;
+        }
+        if let Some(d) = e.t.split(' ').next().filter(|d| !d.is_empty()) {
+            if !days.iter().any(|x| x == d) {
+                days.push(d.to_string());
+            }
+        }
+    }
+    days
 }
 
 pub struct HistoryState {
@@ -89,7 +121,15 @@ pub struct HistoryState {
     pub drag_offset: i32,
     pub icon: isize,
     pub row_rects: Vec<(i32, i32, i32, i32)>,
-    pub row_is_entry: Vec<bool>,
+    /// 与 `row_rects` 对齐：日期标题行为 Some(日期)，记录行为 None。
+    pub row_days: Vec<Option<String>>,
+    /// 记录列表的可视区域（滚动裁剪范围），用于日期行命中与悬停判断。
+    pub list_view: (i32, i32, i32, i32),
+    /// 日期分组展开状态；缺省时最近三天展开，其余折叠。
+    pub fold_state: HashMap<String, bool>,
+    /// 左键按下时命中的日期标题；松开且仍在同一标题上时才切换折叠。
+    pub pressed_day: Option<String>,
+    pub btn_fold_all: (i32, i32, i32, i32),
 }
 
 impl HistoryState {
@@ -115,7 +155,11 @@ impl HistoryState {
             drag_offset: 0,
             icon: 0,
             row_rects: Vec::new(),
-            row_is_entry: Vec::new(),
+            row_days: Vec::new(),
+            list_view: (0, 0, 0, 0),
+            fold_state: HashMap::new(),
+            pressed_day: None,
+            btn_fold_all: (0, 0, 0, 0),
         }
     }
 }
@@ -479,10 +523,13 @@ impl App {
         self.hist.dragging = false;
         self.hist.hover_btn = HOVER_NONE;
         self.hist.pressed = HOVER_NONE;
+        self.hist.pressed_day = None;
         self.hist.hover_row = None;
         self.hist.scroll = 0.0;
         self.hist.row_rects.clear();
-        self.hist.row_is_entry.clear();
+        self.hist.row_days.clear();
+        self.hist.fold_state.clear();
+        self.hist.btn_fold_all = (0, 0, 0, 0);
     }
 
     /// 数据变化/首次打开后刷新：回到列表顶部（与 Python `txt.see("1.0")` 一致）。
@@ -503,12 +550,67 @@ impl App {
             return;
         }
         self.history.clear();
+        self.hist.fold_state.clear();
+        self.hist.pressed_day = None;
         self.last_drop = None;
         config::save_history(&[]);
         self.history_fill();
         if self.panel.visible {
             self.panel_on_worker_update();
         }
+    }
+
+    fn history_toggle_day(&mut self, date: &str) {
+        let expanded = day_expanded(&self.hist.fold_state, date);
+        self.hist.fold_state.insert(date.to_string(), !expanded);
+        self.history_invalidate();
+    }
+
+    fn history_fold_all(&mut self) {
+        let dates: HashSet<String> = self
+            .history
+            .iter()
+            .filter_map(|e| e.t.split(' ').next())
+            .filter(|d| !d.is_empty())
+            .map(|d| d.to_string())
+            .collect();
+        if dates.is_empty() {
+            return;
+        }
+        let any_expanded = dates
+            .iter()
+            .any(|d| day_expanded(&self.hist.fold_state, d));
+        let expand = !any_expanded;
+        for date in dates {
+            self.hist.fold_state.insert(date, expand);
+        }
+        self.hist.scroll = 0.0;
+        self.hist.hover_row = None;
+        self.hist.pressed_day = None;
+        self.history_invalidate();
+    }
+
+    fn history_day_at(&self, x: i32, y: i32) -> Option<String> {
+        if !is_inside(self.hist.list_view, x, y) {
+            return None;
+        }
+        self.hist
+            .row_days
+            .iter()
+            .enumerate()
+            .find_map(|(i, day)| match day {
+                Some(date)
+                    if self
+                        .hist
+                        .row_rects
+                        .get(i)
+                        .map(|r| is_inside(*r, x, y))
+                        .unwrap_or(false) =>
+                {
+                    Some(date.clone())
+                }
+                _ => None,
+            })
     }
 
     fn history_scroll_max(&self) -> f32 {
@@ -539,6 +641,21 @@ impl App {
         let fonts: &'static Fonts = gfx::fonts()?;
         let mut pm = Pixmap::new(cw as u32, ch as u32)?;
         pm.fill(tiny_skia::Color::from_rgba8(p.bg[0], p.bg[1], p.bg[2], 255));
+
+        // 最近三天默认展开，其余日期默认折叠；用户手动切换过的日期保留选择。
+        let recent_days = recent_history_days(&self.history, DEFAULT_EXPANDED_DAYS);
+        ensure_recent_expanded(&mut self.hist.fold_state, &recent_days);
+        let mut seen_days: HashSet<&str> = HashSet::new();
+        let mut any_expanded = false;
+        for e in &self.history {
+            if let Some(d) = e.t.split(' ').next() {
+                if !d.is_empty() && seen_days.insert(d) && day_expanded(&self.hist.fold_state, d) {
+                    any_expanded = true;
+                    break;
+                }
+            }
+        }
+        let fold_label = if any_expanded { "全部收起" } else { "全部展开" };
 
         let w = cw as f32;
         let h = ch as f32;
@@ -662,65 +779,71 @@ impl App {
         let (_, _, sub_lh) = gfx::line_metrics(&fonts.yahei, sub_px);
 
         // ---------------- 统计卡片 ----------------
-        let cards_top = sub_top + sub_lh + 13.0 * k;
+        let cards_top = sub_top + sub_lh + 10.0 * k;
         let card_gap = 10.0 * k;
         let card_w = ((w - 2.0 * m - card_gap * 2.0) / 3.0).max(40.0 * k);
-        let card_h = 66.0 * k;
+        let card_h = 44.0 * k;
         let total = self.history.len();
         let charge_cycles = charge_cycle_count(&self.history);
         let discharged = discharged_percent(&self.history);
         let battery_cycles = discharged / 100;
-        let stats: [(&str, usize, [u8; 4], [u8; 4]); 3] = [
-            ("总变化", total, p.fg, p.accent),
-            ("充电次数", charge_cycles, p.up, p.up),
-            ("循环次数", battery_cycles as usize, p.accent, p.accent),
+        let stats: [(&str, usize, [u8; 4]); 3] = [
+            ("总变化", total, p.fg),
+            ("充电次数", charge_cycles, p.up),
+            ("循环次数", battery_cycles as usize, p.accent),
         ];
-        for (i, (label, value, vcol, icol)) in stats.iter().enumerate() {
+        for (i, (label, value, vcol)) in stats.iter().enumerate() {
             let cx0 = m + i as f32 * (card_w + card_gap);
             gfx::fill_rrect(&mut pm, cx0, cards_top, card_w, card_h, 10.0 * k, p.surface);
             gfx::stroke_rrect(
                 &mut pm, cx0, cards_top, card_w, card_h, 10.0 * k, 1.0, p.border,
             );
-            gfx::draw_text_top(
+            // 紧凑单行：标签在左，数字与「次」靠右；窄窗口时自动缩小数字字号。
+            let cy = cards_top + card_h / 2.0;
+            let pad = 11.0 * k;
+            let label_px = 12.5 * k;
+            let label_w = gfx::measure_text(&fonts.yahei, label, label_px);
+            gfx::draw_text(
                 &mut pm,
                 &fonts.yahei,
                 label,
-                cx0 + 13.0 * k,
-                cards_top + 9.0 * k,
-                12.5 * k,
+                cx0 + pad,
+                vbase(&fonts.yahei, label_px, cy),
+                label_px,
                 p.sub,
             );
-            let num_px = 23.0 * k;
             let num = value.to_string();
+            let unit_px = 11.5 * k;
+            let gap_unit = 3.0 * k;
+            let unit_w = gfx::measure_text(&fonts.yahei, "次", unit_px);
+            let available = card_w - pad * 2.0;
+            let mut num_px = 21.0 * k;
+            let mut num_w = gfx::measure_text(&fonts.seguisb, &num, num_px);
+            while label_w + 5.0 * k + num_w + gap_unit + unit_w > available
+                && num_px > 13.0 * k
+            {
+                num_px -= 1.0 * k;
+                num_w = gfx::measure_text(&fonts.seguisb, &num, num_px);
+            }
+            let value_x = cx0 + card_w - pad - (num_w + gap_unit + unit_w);
             gfx::draw_text(
                 &mut pm,
                 &fonts.seguisb,
                 &num,
-                cx0 + 13.0 * k,
-                cards_top + 51.0 * k,
+                value_x,
+                vbase(&fonts.seguisb, num_px, cy),
                 num_px,
                 *vcol,
             );
-            let nw = gfx::measure_text(&fonts.seguisb, &num, num_px);
             gfx::draw_text(
                 &mut pm,
                 &fonts.yahei,
                 "次",
-                cx0 + 13.0 * k + nw + 4.0 * k,
-                cards_top + 51.0 * k,
-                12.0 * k,
+                value_x + num_w + gap_unit,
+                vbase(&fonts.yahei, unit_px, cy),
+                unit_px,
                 p.sub,
             );
-            // 右侧淡色圆形图标
-            let icx = cx0 + card_w - 15.0 * k - 13.0 * k;
-            let icy = cards_top + 30.0 * k;
-            let soft = if i == 1 { p.up_soft } else { p.accent_soft };
-            gfx::fill_circle(&mut pm, icx, icy, 14.0 * k, soft);
-            match i {
-                0 => draw_menu_icon(&mut pm, MenuIcon::Clock, icx, icy, 15.0 * k, *icol),
-                1 => draw_trend_icon(&mut pm, icx, icy, true, 14.0 * k, *icol),
-                _ => draw_menu_icon(&mut pm, MenuIcon::Refresh, icx, icy, 15.0 * k, *icol),
-            }
         }
 
         // ---------------- 最近掉电提示条 ----------------
@@ -836,15 +959,49 @@ impl App {
             14.5 * k,
             p.fg,
         );
-        text_right(
-            &mut pm,
-            &fonts.yahei,
-            "按时间倒序",
-            card_x + card_w2 - 16.0 * k,
-            vbase(&fonts.yahei, 11.5 * k, title_cy),
-            11.5 * k,
-            p.faint,
-        );
+        // 标题行右侧：全部展开 / 全部收起 文字按钮，以及时间排序提示。
+        let sort_right = card_x + card_w2 - 16.0 * k;
+        if self.history.is_empty() {
+            text_right(
+                &mut pm,
+                &fonts.yahei,
+                "按时间倒序",
+                sort_right,
+                vbase(&fonts.yahei, 11.5 * k, title_cy),
+                11.5 * k,
+                p.faint,
+            );
+            self.hist.btn_fold_all = (0, 0, 0, 0);
+        } else {
+            let fold_px = 12.0 * k;
+            let fold_w = gfx::measure_text(&fonts.yahei, fold_label, fold_px);
+            let fold_right = sort_right;
+            let fold_hovered = self.hist.hover_btn == HOVER_FOLD_ALL;
+            gfx::draw_text(
+                &mut pm,
+                &fonts.yahei,
+                fold_label,
+                fold_right - fold_w,
+                vbase(&fonts.yahei, fold_px, title_cy),
+                fold_px,
+                if fold_hovered { p.accent_hover } else { p.accent },
+            );
+            text_right(
+                &mut pm,
+                &fonts.yahei,
+                "按时间倒序",
+                fold_right - fold_w - 12.0 * k,
+                vbase(&fonts.yahei, 11.5 * k, title_cy),
+                11.5 * k,
+                p.faint,
+            );
+            self.hist.btn_fold_all = (
+                (fold_right - fold_w - 6.0 * k).round() as i32,
+                (title_cy - 12.0 * k).round() as i32,
+                (fold_right + 6.0 * k).round() as i32,
+                (title_cy + 12.0 * k).round() as i32,
+            );
+        }
 
         let card_pad = 14.0 * k;
         let sb_w = 12.0 * k;
@@ -858,10 +1015,11 @@ impl App {
         let view_hf = view_h as f32;
 
         // 列标题（与行内列对齐）
-        let col_time = 4.0 * k;
-        let col_change = 76.0 * k;
-        let col_delta = 168.0 * k;
-        let col_kind = 224.0 * k;
+        // 时间列与日期标题文字左对齐（日期从 22k 处开始），其余列按加大后的字宽留足间距。
+        let col_time = 22.0 * k;
+        let col_change = 88.5 * k;
+        let col_delta = 197.5 * k;
+        let col_kind = 251.5 * k;
         let col_px = 12.0 * k;
         let col_cy = list_top + head_h - 15.0 * k;
         let col_base = vbase(&fonts.yahei, col_px, col_cy);
@@ -891,7 +1049,7 @@ impl App {
         // ---------------- 构建行 ----------------
         // 收紧日期分组与条目的行高，减少列表里上下留白。
         let day_h = 26.0;
-        let entry_h = 30.0;
+        let entry_h = 32.0;
         let top_pad = 0.0;
         let mut rows: Vec<Row> = Vec::new();
         let mut y = top_pad;
@@ -919,18 +1077,20 @@ impl App {
                     });
                     y += day_h;
                 }
-                rows.push(Row {
-                    y,
-                    h: entry_h,
-                    kind: RowKind::Entry {
-                        hm: e.t.split(' ').nth(1).unwrap_or("").to_string(),
-                        from: e.from,
-                        to: e.to,
-                        charging: e.charging,
-                        mode: e.mode.clone(),
-                    },
-                });
-                y += entry_h;
+                if day_expanded(&self.hist.fold_state, &day) {
+                    rows.push(Row {
+                        y,
+                        h: entry_h,
+                        kind: RowKind::Entry {
+                            hm: e.t.split(' ').nth(1).unwrap_or("").to_string(),
+                            from: e.from,
+                            to: e.to,
+                            charging: e.charging,
+                            mode: e.mode.clone(),
+                        },
+                    });
+                    y += entry_h;
+                }
             }
         }
         let total_h = y;
@@ -941,7 +1101,7 @@ impl App {
         // ---------------- 绘制内容（离屏，便于裁剪/滚动） ----------------
         let mut cpm = Pixmap::new(view_w as u32, view_h as u32)?;
         let mut row_rects: Vec<(i32, i32, i32, i32)> = Vec::with_capacity(rows.len());
-        let mut row_is_entry: Vec<bool> = Vec::with_capacity(rows.len());
+        let mut row_days: Vec<Option<String>> = Vec::with_capacity(rows.len());
 
         if self.history.is_empty() {
             let cx = view_wf / 2.0;
@@ -990,12 +1150,66 @@ impl App {
                             drops,
                         } => {
                             let cy = ry + rh / 2.0;
+                            let hovered = self.hist.hover_row == Some(idx);
+                            if hovered {
+                                gfx::fill_rrect(
+                                    &mut cpm,
+                                    0.0,
+                                    ry + 1.0 * k,
+                                    view_wf,
+                                    rh - 2.0 * k,
+                                    7.0 * k,
+                                    p.hover,
+                                );
+                            }
+                            // 折叠箭头：向右表示已折叠，向下表示已展开。
+                            let chev_col = if hovered { p.fg } else { p.sub };
+                            let sw = 1.6 * k;
+                            if day_expanded(&self.hist.fold_state, date) {
+                                gfx::draw_line(
+                                    &mut cpm,
+                                    6.0 * k,
+                                    cy - 2.5 * k,
+                                    10.5 * k,
+                                    cy + 2.0 * k,
+                                    chev_col,
+                                    sw,
+                                );
+                                gfx::draw_line(
+                                    &mut cpm,
+                                    10.5 * k,
+                                    cy + 2.0 * k,
+                                    15.0 * k,
+                                    cy - 2.5 * k,
+                                    chev_col,
+                                    sw,
+                                );
+                            } else {
+                                gfx::draw_line(
+                                    &mut cpm,
+                                    9.0 * k,
+                                    cy - 4.0 * k,
+                                    13.0 * k,
+                                    cy,
+                                    chev_col,
+                                    sw,
+                                );
+                                gfx::draw_line(
+                                    &mut cpm,
+                                    13.0 * k,
+                                    cy,
+                                    9.0 * k,
+                                    cy + 4.0 * k,
+                                    chev_col,
+                                    sw,
+                                );
+                            }
                             let date_px = 16.0 * k;
                             let x = gfx::draw_text(
                                 &mut cpm,
                                 &fonts.yahei_bold,
                                 date,
-                                4.0 * k,
+                                22.0 * k,
                                 vbase(&fonts.yahei_bold, date_px, cy),
                                 date_px,
                                 p.accent,
@@ -1054,22 +1268,22 @@ impl App {
                                 );
                             }
                             let cy = ry + rh / 2.0;
-                            let time_px = 13.5 * k;
+                            let time_px = 14.5 * k;
                             gfx::draw_text(
                                 &mut cpm,
-                                &fonts.segoe,
+                                &fonts.seguisb,
                                 hm,
                                 col_time,
-                                vbase(&fonts.segoe, time_px, cy),
+                                vbase(&fonts.seguisb, time_px, cy),
                                 time_px,
                                 p.sub,
                             );
 
-                            let val_px = 14.0 * k;
-                            let vbase_v = vbase(&fonts.segoe, val_px, cy);
+                            let val_px = 15.0 * k;
+                            let vbase_v = vbase(&fonts.seguisb, val_px, cy);
                             let x = gfx::draw_text(
                                 &mut cpm,
-                                &fonts.segoe,
+                                &fonts.seguisb,
                                 &format!("{from}%"),
                                 col_change,
                                 vbase_v,
@@ -1078,7 +1292,7 @@ impl App {
                             );
                             let x = gfx::draw_text(
                                 &mut cpm,
-                                &fonts.segoe,
+                                &fonts.seguisb,
                                 " → ",
                                 x,
                                 vbase_v,
@@ -1087,7 +1301,7 @@ impl App {
                             );
                             gfx::draw_text(
                                 &mut cpm,
-                                &fonts.segoe,
+                                &fonts.seguisb,
                                 &format!("{to}%"),
                                 x,
                                 vbase_v,
@@ -1104,10 +1318,10 @@ impl App {
                                 (p.sub, p.hover)
                             };
                             let dtxt = format!("{delta:+}%");
-                            let dpx = 12.5 * k;
+                            let dpx = 13.5 * k;
                             let dw = gfx::measure_text(&fonts.seguisb, &dtxt, dpx);
-                            let pw = dw + 16.0 * k;
-                            let ph = 20.0 * k;
+                            let pw = dw + 14.0 * k;
+                            let ph = 22.0 * k;
                             gfx::fill_rrect(
                                 &mut cpm,
                                 col_delta,
@@ -1136,31 +1350,32 @@ impl App {
                             };
                             gfx::draw_text(
                                 &mut cpm,
-                                &fonts.yahei,
+                                &fonts.yahei_bold,
                                 kind,
                                 col_kind,
-                                vbase(&fonts.yahei, 13.0 * k, cy),
+                                vbase(&fonts.yahei_bold, 13.0 * k, cy),
                                 13.0 * k,
                                 dcol,
                             );
 
                             if !mode.is_empty() {
-                                let mpx = 12.5 * k;
-                                let mw = gfx::measure_text(&fonts.yahei, mode, mpx);
-                                let max_w = (view_wf - 6.0 * k - col_kind - 46.0 * k).max(40.0 * k);
+                                let mpx = 13.5 * k;
+                                let mw = gfx::measure_text(&fonts.yahei_bold, mode, mpx);
+                                // 给类型列（约 26k 字宽）与间距留出 30k，窄窗口下连接方式尽量完整显示。
+                                let max_w = (view_wf - 6.0 * k - col_kind - 30.0 * k).max(40.0 * k);
                                 let mtxt = if mw > max_w {
-                                    gfx::ellipsize(&fonts.yahei, mode, mpx, max_w)
+                                    gfx::ellipsize(&fonts.yahei_bold, mode, mpx, max_w)
                                 } else {
                                     mode.clone()
                                 };
                                 text_right(
                                     &mut cpm,
-                                    &fonts.yahei,
+                                    &fonts.yahei_bold,
                                     &mtxt,
                                     view_wf - 6.0 * k,
-                                    vbase(&fonts.yahei, mpx, cy),
+                                    vbase(&fonts.yahei_bold, mpx, cy),
                                     mpx,
-                                    p.faint,
+                                    p.sub,
                                 );
                             }
 
@@ -1187,7 +1402,10 @@ impl App {
                     view_x + view_w,
                     view_y + (ry + rh).round() as i32,
                 ));
-                row_is_entry.push(matches!(row.kind, RowKind::Entry { .. }));
+                row_days.push(match &row.kind {
+                    RowKind::Day { date, .. } => Some(date.clone()),
+                    RowKind::Entry { .. } => None,
+                });
             }
         }
 
@@ -1227,6 +1445,7 @@ impl App {
             sb_x + sb_w.round() as i32,
             view_y + view_h,
         );
+        self.hist.list_view = (view_x, view_y, view_x + view_w, view_y + view_h);
         self.hist.thumb_rect = (
             sb_x,
             thumb_top.round() as i32,
@@ -1316,7 +1535,7 @@ impl App {
         self.hist.content_h = total_h;
         self.hist.view_h = view_h_log;
         self.hist.row_rects = row_rects;
-        self.hist.row_is_entry = row_is_entry;
+        self.hist.row_days = row_days;
         Some(RgbaImage::from_pixmap(&pm))
     }
 
@@ -1394,6 +1613,9 @@ impl App {
         }
         if is_inside(self.hist.btn_close, x, y) {
             return HOVER_CLOSE;
+        }
+        if is_inside(self.hist.btn_fold_all, x, y) {
+            return HOVER_FOLD_ALL;
         }
         if self.history_scroll_max() > 0.0 && is_inside(self.hist.scrollbar_rect, x, y) {
             if is_inside(self.hist.thumb_rect, x, y) {
@@ -1502,18 +1724,19 @@ impl App {
                         hover = HOVER_MAX;
                     } else if is_inside(self.hist.btn_title_close, x, y) {
                         hover = HOVER_TITLE_CLOSE;
+                    } else if is_inside(self.hist.btn_fold_all, x, y) {
+                        hover = HOVER_FOLD_ALL;
                     }
                     let mut changed = hover != self.hist.hover_btn;
                     self.hist.hover_btn = hover;
-                    let new_row = if hover == HOVER_NONE {
+                    let new_row = if hover == HOVER_NONE
+                        && is_inside(self.hist.list_view, x, y)
+                    {
                         self.hist
                             .row_rects
                             .iter()
                             .enumerate()
-                            .find(|(i, r)| {
-                                self.hist.row_is_entry.get(*i).copied().unwrap_or(false)
-                                    && is_inside(**r, x, y)
-                            })
+                            .find(|(_, r)| is_inside(**r, x, y))
                             .map(|(i, _)| i)
                     } else {
                         None
@@ -1537,6 +1760,7 @@ impl App {
             }
             WM_MOUSELEAVE => {
                 self.hist.pressed = HOVER_NONE;
+                self.hist.pressed_day = None;
                 if !self.hist.dragging && (self.hist.hover_btn != HOVER_NONE || self.hist.hover_row.is_some())
                 {
                     self.hist.hover_btn = HOVER_NONE;
@@ -1552,14 +1776,20 @@ impl App {
                 if target == PRESS_THUMB {
                     // 拖动滑块需要按住即时响应，按下即开始拖动，松开时结束。
                     self.hist.pressed = HOVER_NONE;
+                    self.hist.pressed_day = None;
                     self.hist.dragging = true;
                     self.hist.drag_offset = y - self.hist.thumb_rect.1;
                     unsafe {
                         SetCapture(hwnd);
                     }
+                } else if let Some(date) = self.history_day_at(x, y) {
+                    // 日期标题：按下只记录日期，松开且仍在同一标题上时才切换折叠。
+                    self.hist.pressed = HOVER_NONE;
+                    self.hist.pressed_day = Some(date);
                 } else {
                     // 按钮与滚动条翻页：按下只记录目标，松开在同一目标上时才执行。
                     self.hist.pressed = target;
+                    self.hist.pressed_day = None;
                 }
                 0
             }
@@ -1574,6 +1804,7 @@ impl App {
                     self.history_invalidate();
                 } else {
                     let pressed = std::mem::replace(&mut self.hist.pressed, HOVER_NONE);
+                    let pressed_day = self.hist.pressed_day.take();
                     let target = release_activates(pressed, self.history_mouse_target(x, y));
                     match target {
                         HOVER_MIN => unsafe {
@@ -1587,6 +1818,7 @@ impl App {
                         }
                         HOVER_TITLE_CLOSE | HOVER_CLOSE => self.history_close(),
                         HOVER_CLEAR => self.history_clear_confirm(),
+                        HOVER_FOLD_ALL => self.history_fold_all(),
                         PRESS_SCROLL_UP => {
                             self.hist.scroll = (self.hist.scroll - self.hist.view_h).max(0.0);
                             self.history_invalidate();
@@ -1597,6 +1829,11 @@ impl App {
                             self.history_invalidate();
                         }
                         _ => {}
+                    }
+                    if let Some(day) = pressed_day {
+                        if self.history_day_at(x, y).as_deref() == Some(day.as_str()) {
+                            self.history_toggle_day(&day);
+                        }
                     }
                 }
                 0
@@ -1717,6 +1954,7 @@ unsafe extern "system" fn history_wndproc(
 #[cfg(test)]
 mod tests {
     use super::*;
+
     use crate::config::HistoryEntry;
 
     fn e(from: i32, to: i32, charging: bool, mode: &str) -> HistoryEntry {
@@ -1805,6 +2043,7 @@ mod tests {
         assert_eq!(release_activates(HOVER_MAX, HOVER_MAX), HOVER_MAX);
         assert_eq!(release_activates(PRESS_SCROLL_UP, PRESS_SCROLL_UP), PRESS_SCROLL_UP);
         assert_eq!(release_activates(PRESS_SCROLL_DOWN, PRESS_SCROLL_DOWN), PRESS_SCROLL_DOWN);
+        assert_eq!(release_activates(HOVER_FOLD_ALL, HOVER_FOLD_ALL), HOVER_FOLD_ALL);
         // 按下后移到别的目标、滑块或窗口外再松开：不触发。
         assert_eq!(release_activates(HOVER_CLOSE, HOVER_CLEAR), HOVER_NONE);
         assert_eq!(release_activates(HOVER_CLOSE, PRESS_THUMB), HOVER_NONE);
@@ -1812,5 +2051,74 @@ mod tests {
         assert_eq!(release_activates(PRESS_SCROLL_UP, PRESS_SCROLL_DOWN), HOVER_NONE);
         // 没有在本窗口按下就直接松开：不触发。
         assert_eq!(release_activates(HOVER_NONE, HOVER_CLOSE), HOVER_NONE);
+    }
+
+    #[test]
+    fn fold_defaults_to_recent_three_days_expanded_and_keeps_user_choices() {
+        let mut rows = Vec::new();
+        for (day, hour) in [
+            ("2026-12-25", "08:00:00"),
+            ("2026-12-26", "08:00:00"),
+            ("2026-12-27", "08:00:00"),
+            ("2026-12-28", "08:00:00"),
+            ("2026-12-29", "08:00:00"),
+            ("2026-12-29", "09:00:00"),
+        ] {
+            let mut row = e(80, 79, false, "2.4G 无线");
+            row.t = format!("{day} {hour}");
+            rows.push(row);
+        }
+        let recent = recent_history_days(&rows, DEFAULT_EXPANDED_DAYS);
+        assert_eq!(recent, vec!["2026-12-29", "2026-12-28", "2026-12-27"]);
+
+        let mut fold = HashMap::new();
+        ensure_recent_expanded(&mut fold, &recent);
+        assert!(day_expanded(&fold, "2026-12-29"));
+        assert!(day_expanded(&fold, "2026-12-28"));
+        assert!(day_expanded(&fold, "2026-12-27"));
+        assert!(!day_expanded(&fold, "2026-12-26"));
+        assert!(!day_expanded(&fold, "2026-12-25"));
+
+        // 用户手动折叠最近一天、展开更早一天。
+        fold.insert("2026-12-29".into(), false);
+        fold.insert("2026-12-25".into(), true);
+        // 再次渲染不应覆盖用户选择。
+        ensure_recent_expanded(&mut fold, &recent);
+        assert!(!day_expanded(&fold, "2026-12-29"));
+        assert!(day_expanded(&fold, "2026-12-25"));
+
+        // 跨天：新出现的一天自动展开，旧的展开状态保持不变。
+        let mut next = rows.clone();
+        let mut newer = e(79, 78, false, "2.4G 无线");
+        newer.t = "2026-12-30 08:00:00".into();
+        next.push(newer);
+        let recent_next = recent_history_days(&next, DEFAULT_EXPANDED_DAYS);
+        assert_eq!(recent_next, vec!["2026-12-30", "2026-12-29", "2026-12-28"]);
+        ensure_recent_expanded(&mut fold, &recent_next);
+        assert!(day_expanded(&fold, "2026-12-30"));
+        assert!(!day_expanded(&fold, "2026-12-29"));
+        assert!(day_expanded(&fold, "2026-12-28"));
+        assert!(day_expanded(&fold, "2026-12-27"));
+        assert!(day_expanded(&fold, "2026-12-25"));
+        assert!(!day_expanded(&fold, "2026-12-26"));
+    }
+
+    #[test]
+    fn recent_history_days_skips_duplicates_and_handles_empty() {
+        let mut rows = Vec::new();
+        for (day, hour) in [
+            ("2026-12-26", "08:00:00"),
+            ("2026-12-26", "09:00:00"),
+            ("2026-12-28", "09:00:00"),
+        ] {
+            let mut row = e(80, 79, false, "2.4G 无线");
+            row.t = format!("{day} {hour}");
+            rows.push(row);
+        }
+        assert_eq!(
+            recent_history_days(&rows, DEFAULT_EXPANDED_DAYS),
+            vec!["2026-12-28", "2026-12-26"]
+        );
+        assert!(recent_history_days(&[], DEFAULT_EXPANDED_DAYS).is_empty());
     }
 }

@@ -57,7 +57,7 @@ Run Cargo commands from `rust/`:
 ```powershell
 cd rust
 cargo check
-cargo test                      # unit tests; currently 30 tests
+cargo test                      # unit tests; currently 32 tests
 cargo check --features png-tools
 cargo build --release
 cargo build --release --features png-tools

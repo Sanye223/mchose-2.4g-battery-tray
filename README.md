@@ -8,13 +8,13 @@
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4" alt="Windows 10/11">
   <img src="https://img.shields.io/badge/language-Rust-DEA584" alt="Rust">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT">
-  <a href="https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest"><img src="https://img.shields.io/badge/release-v2.3.1-blue" alt="release v2.3.1"></a>
+  <a href="https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest"><img src="https://img.shields.io/badge/release-v2.4.0-blue" alt="release v2.4.0"></a>
   <img src="https://img.shields.io/badge/verified%20on-MCHOSE%20A7%20Pro-orange" alt="A7 Pro">
 </p>
 
 一个不依赖厂商套件的 Windows 托盘程序：在任务栏通知区域常驻显示迈从（MCHOSE）无线鼠标的电量，并支持切换 DPI 档位、开机自启、按天查看电量变化记录。所有通信都走官方固件的厂商自定义 HID 通道，无需安装 MCHOSE M HUB。
 
-**v2.3.1 为 Rust 重写版**（自 v2.1.0 起）：单个 exe 约 0.93 MiB，无需 Python 或 VC 运行库；配置与电量历史与旧 Python 版完全兼容，直接沿用 `%APPDATA%\MchoseBattery` 下的数据。
+**v2.4.0 为 Rust 重写版**（自 v2.1.0 起）：单个 exe 约 0.95 MiB，无需 Python 或 VC 运行库；配置与电量历史与旧 Python 版完全兼容，直接沿用 `%APPDATA%\MchoseBattery` 下的数据。
 
 <p align="center">
   <img src="rust/docs/panel.png" width="330" alt="电量面板">
@@ -32,9 +32,15 @@
 
 ## 📦 下载
 
-从 [Releases](https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest) 下载 `MCHOSE-Battery-Tray-v2.3.1.exe`，双击即可运行。程序不联网，数据只保存在 `%APPDATA%\MchoseBattery`。
+从 [Releases](https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest) 下载 `MCHOSE-Battery-Tray-v2.4.0.exe`，双击即可运行。程序不联网，数据只保存在 `%APPDATA%\MchoseBattery`。
 
 > 旧 Python 版（v1.0.x）仍可在历史 Release 中获取；当前主分支为 Rust 重写版本。
+
+## ✨ v2.4.0 更新
+
+- **电量记录按日期折叠**：点击日期标题整行即可折叠 / 展开该日明细（松开鼠标才触发），左侧箭头指示当前状态；打开窗口时默认展开最近三天，更早的日期折叠成一行，仍显示「N 条变化 · 掉电 M」摘要。标题行右侧提供「全部收起 / 全部展开」，顶部统计卡片始终统计全部记录，不受折叠影响（[折叠效果预览](rust/docs/history_folded.png)）
+- **概览卡片更紧凑**：总变化 / 充电次数 / 循环次数三张卡片改为单行布局——标签在左、数字和「次」靠右，并去掉卡片右侧的装饰图标；卡片变矮后，下方「最近掉电」条与记录列表整体上移，同屏能看到更多记录
+- **记录明细更易读**：时间列与日期标题左对齐；时间、电量变化与百分比、幅度徽标、类型与连接方式整体放大并加粗（「掉电 / 充电 / 回升」使用加粗小一号字号），行高略增；同时修复滚动后隐藏的记录行可能挡住日期折叠、「全部收起」等按钮的问题
 
 ## ✨ v2.3.1 更新
 
@@ -84,7 +90,7 @@
 
 **电量记录**
 
-- 每变化 1% 记录一条，时间精确到秒；按天分组查看（带星期与统计），支持清空
+- 每变化 1% 记录一条，时间精确到秒；按天分组查看（带星期与统计），点击日期标题可折叠 / 展开（默认展开最近三天，支持全部收起 / 全部展开），支持清空
 - 支持滚轮、滚动条拖动、方向键 / PageUp / PageDown / Home / End、Esc 关闭
 - 历史脏数据过滤、跳变二次确认、大跨度静默更新基准等逻辑与旧版一致
 
@@ -114,14 +120,14 @@
 命令行参数（排查用）：
 
 ```bat
-MCHOSE-Battery-Tray-v2.3.1.exe --cli          :: 读一次电量后退出
-MCHOSE-Battery-Tray-v2.3.1.exe --panel        :: 启动并直接打开面板
-MCHOSE-Battery-Tray-v2.3.1.exe --history      :: 启动并直接打开电量记录窗口
-MCHOSE-Battery-Tray-v2.3.1.exe --menu         :: 启动并直接打开右键菜单
-MCHOSE-Battery-Tray-v2.3.1.exe --scan         :: 打印候选 HID 接口与原始回包
-MCHOSE-Battery-Tray-v2.3.1.exe --dpi          :: 读取 DPI 配置
-MCHOSE-Battery-Tray-v2.3.1.exe --set-dpi N    :: 切换到第 N 档（0-5）
-MCHOSE-Battery-Tray-v2.3.1.exe --version      :: 显示版本
+MCHOSE-Battery-Tray-v2.4.0.exe --cli          :: 读一次电量后退出
+MCHOSE-Battery-Tray-v2.4.0.exe --panel        :: 启动并直接打开面板
+MCHOSE-Battery-Tray-v2.4.0.exe --history      :: 启动并直接打开电量记录窗口
+MCHOSE-Battery-Tray-v2.4.0.exe --menu         :: 启动并直接打开右键菜单
+MCHOSE-Battery-Tray-v2.4.0.exe --scan         :: 打印候选 HID 接口与原始回包
+MCHOSE-Battery-Tray-v2.4.0.exe --dpi          :: 读取 DPI 配置
+MCHOSE-Battery-Tray-v2.4.0.exe --set-dpi N    :: 切换到第 N 档（0-5）
+MCHOSE-Battery-Tray-v2.4.0.exe --version      :: 显示版本
 ```
 
 ## 🗂 数据位置
