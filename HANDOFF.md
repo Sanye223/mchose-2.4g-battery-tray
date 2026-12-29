@@ -6,27 +6,37 @@
 
 ## 一句话现状
 
-**v2.3.0 已发布**，GitHub Release 为 2.3.0，没有已知的阻塞问题。本版本包含菜单悬停高亮优化、「鼠标识别不到？」窗口与贡献文档，详见下文「最近改动：v2.3.0」。
+**v2.3.1 已发布**，GitHub Release 为 2.3.1，没有已知的阻塞问题。本版本修复在鼠标本体切换 DPI 档位后右键菜单仍显示旧档位的问题，详见下文「最近改动：v2.3.1」。
 
 ## 当前发布状态
 
 | 项目 | 值 |
 |---|---|
-| 版本 | v2.3.0 |
-| 主分支 HEAD | `136c69a`（`release: v2.3.0 — 鼠标识别不到？引导窗口与菜单高亮优化`）及其后的文档提交（以 `git log -1` 为准） |
+| 版本 | v2.3.1 |
+| 主分支 HEAD | `release: v2.3.1 — DPI 档位即时刷新` 对应的发布提交及其后的文档提交（以 `git log -1` 为准） |
 | 远程 | https://github.com/Sanye223/mchose-2.4g-battery-tray （`origin`，`main`） |
-| 标签 | `v2.3.0`（附注标签 annotated tag，标签对象 `e4b4f5c`，指向 `136c69a`），已推送；v2.2.2 及更早标签不要改动 |
-| Release | https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/tag/v2.3.0 （非 draft、非 prerelease，已设为 latest；release id `501565909`） |
-| 发布附件 | `MCHOSE-Battery-Tray-v2.3.0.exe`，**978,432 字节** |
-| SHA-256 | `a6a5c1c35b65ff6428666a1c2e5fe38cd1bb8ed9f048f1d41717e48289ecdfac` |
-| 发布附件验证 | 已重新下载发布附件：978,432 字节，SHA-256 与上一致；附件 id `961275273` |
-| 本地运行文件 | `dist\2.4G电量托盘-Rust.exe`，与发布附件同哈希，正在运行（PID 28256，v2.3.0） |
+| 标签 | `v2.3.1`（附注标签 annotated tag），已推送；v2.3.0 及更早标签不要改动 |
+| Release | https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/tag/v2.3.1 （非 draft、非 prerelease，已设为 latest） |
+| 发布附件 | `MCHOSE-Battery-Tray-v2.3.1.exe`，**978,432 字节** |
+| SHA-256 | `9b0302cb5a7764c2d302c564f696cd30c91e2157f9671437ffec5172692696ba` |
+| 发布附件验证 | 已重新下载发布附件：978,432 字节，SHA-256 与上一致 |
+| 本地运行文件 | `dist\2.4G电量托盘-Rust.exe`，与发布附件同哈希，正在运行（PID 9528，v2.3.1） |
 
 本地工作目录：`C:\Users\22386\Desktop\2.4G电量托盘`。
 
 `git status` 预期干净（若 `video/` 仍存在则只有 `?? video/`）。`video/` 不要检查、修改、提交或删除，用户投稿后会自行删除。
 
-## 最近改动：v2.3.0（2026-12-29）
+## 最近改动：v2.3.1（2026-12-29）
+
+- 背景：用户把刷新间隔调长（如 2 分钟）后在鼠标本体上切换 DPI，右键菜单仍显示旧档位。原因是 DPI 配置只随电量轮询刷新，且最多 30 秒才读一次，菜单用的是缓存。
+- `rust/src/hid.rs`：新增 `DpiConfig::current_stage(wired)`，按连接形态返回 USB / 2.4G 档位索引，越界（>=6）返回 `None`；托盘提示与菜单共用。
+- `rust/src/app.rs`：新增 `start_dpi_refresh()`（已有读数在途或正在写 DPI 时跳过）；每次电量读取成功后都刷新 DPI 配置（不再额外 30 秒限流，移除 `dpi_checked_at`）；`UiEvent::DpiConfig` 读到变化时写日志 `DPI 配置更新：USB 档位 X，2.4G 档位 Y`，更新托盘提示，菜单显示期间调用 `menu_refresh_model()` 就地刷新。
+- `rust/src/menu.rs`：`show_tray_menu()` 打开菜单时立即触发一次后台 DPI 读取；新增 `menu_refresh_model()` 重建菜单模型、失效主菜单内容缓存（保留子菜单阴影缓存）并重新布局，保留当前展开子菜单与悬停项。
+- 验证：`cargo test` **30 项全过**（新增 3 项 DPI 相关测试）；`cargo check --features png-tools` 通过；release 构建无警告；隔离实例（真实鼠标只读，未写入 DPI）打开菜单正常，日志显示读到 `USB 档位 1，2.4G 档位 1`；**用户已实机复测通过**（在鼠标本体切换 DPI 档位后右键打开托盘菜单，当前档位显示立即更新）。没有做任何实时 DPI 写入。
+- **版本号**：`2.3.1` 已同步到 `rust/Cargo.toml`、`rust/Cargo.lock`、`rust/assets/app.rc`（文件 / 产品版本 `2.3.1.0`）、两份根 README（徽章、下载名、CLI 示例、更新日志）与 `rust/README.md`。
+- **本地部署**：已停止旧实例（PID 25468），复制到 `dist\` 并重新启动（PID 9528）；`dist` 与 `target\release` 均为 978,432 字节，SHA-256 `9b0302cb5a7764c2d302c564f696cd30c91e2157f9671437ffec5172692696ba`；`--version` 输出 `2.4G 电量托盘 Rust 版 2.3.1`，FileVersion / ProductVersion 均为 `2.3.1.0`。
+
+## 历史改动：v2.3.0（2026-12-29）
 
 - **「鼠标识别不到？」窗口**（新增 `rust/src/troubleshoot.rs`，命令 `CMD_TROUBLESHOOT = 161`）：右键菜单「关于」上方新增「鼠标识别不到？」；自绘窗口（逻辑 620×340，@125% 为 775×425），三个按钮「复制排查提示词」「打开 GitHub 仓库」「关闭」均为松开同一目标才触发；提示词自动带 `CARGO_PKG_VERSION`，包含只读排查步骤、6 个同类开源项目链接（与 `rust/docs/COMMUNITY_PROJECTS.md` 同步）、PR 贡献指引与通用安全规则。**按用户要求，通用提示词里不写 `F4 55` 这条协议专属载荷**；`CONTRIBUTING.md` 与 PR 模板里仍保留本仓库的协议安全规则。
 - **菜单悬停高亮优化**（`rust/src/menu.rs`）：主面板阴影 / 内容分层缓存、整窗底图按激活子菜单缓存、子菜单阴影按尺寸缓存、打开后空闲预热、悬停只重画受影响的菜单行；用户已实测通过。
@@ -46,7 +56,7 @@
 - `LICENSE` 文件仍为上游历史版权信息，未改；如需修改先征询用户。
 - **截图与文档**：`rust/docs/menu.png` 重新生成（含「关于 v2.2.2」）；`rust/docs/about.png` 为本机实机截图（含「发布仓库：GitHub.com」与满电图标）。版本号 `2.2.2` 已同步到 `rust/Cargo.toml`、`rust/Cargo.lock`、`rust/assets/app.rc`（文件 / 产品版本 `2.2.2.0`）、两份根 README（徽章、下载名、CLI 示例、更新日志）与 `rust/README.md`。
 
-v2.3.0 的新窗口、菜单渲染缓存，v2.2.2 的松开触发与关于窗口，v2.2.1 的光标修复与 v2.2.0 及更早的内容（自绘现代菜单、电量记录窗口、统计口径、ClearType 字体优化、双语 README）仍在，不要回退。完整版本历史见 `git log` 与 GitHub Releases。
+v2.3.1 的 DPI 刷新改进，v2.3.0 的新窗口与菜单渲染缓存，v2.2.2 的松开触发与关于窗口，v2.2.1 的光标修复与 v2.2.0 及更早的内容（自绘现代菜单、电量记录窗口、统计口径、ClearType 字体优化、双语 README）仍在，不要回退。完整版本历史见 `git log` 与 GitHub Releases。
 
 ## 功能与架构速览
 
@@ -82,7 +92,7 @@ Cargo：`C:\Users\22386\.cargo\bin\cargo.exe`（在 `rust/` 目录下运行）�
 
 ```powershell
 cd rust
-cargo test                        # 当前 27 项，全部通过
+cargo test                        # 当前 30 项，全部通过
 cargo check
 cargo check --features png-tools
 cargo build --release             # 生成 target\release\mchose-battery-tray.exe
@@ -98,7 +108,7 @@ cargo run --release --features png-tools -- --preview-ui "$env:TEMP\mchose-previ
 
 其他 `png-tools` 工具：`--capture-rect`、`--dump-icons`。
 
-**注意**：`cargo run --release --features png-tools` 会把 `rust\target\release\mchose-battery-tray.exe` 覆盖成带 `png-tools` 的开发构建，与正式发布文件不同。发新版本前务必重新运行 `cargo build --release`，并用 `--version`、文件版本、文件大小、哈希核对，不要直接拿预览构建发布。当前 `target\release\mchose-battery-tray.exe` 与 `dist` 均为正式版 v2.3.0（978,432 字节，SHA-256 以 `a6a5c1c3` 开头）。
+**注意**：`cargo run --release --features png-tools` 会把 `rust\target\release\mchose-battery-tray.exe` 覆盖成带 `png-tools` 的开发构建，与正式发布文件不同。发新版本前务必重新运行 `cargo build --release`，并用 `--version`、文件版本、文件大小、哈希核对，不要直接拿预览构建发布。当前 `target\release\mchose-battery-tray.exe` 与 `dist` 均为正式版 v2.3.1（978,432 字节，SHA-256 以 `9b0302cb` 开头）。
 
 ## 隔离测试与真实数据保护
 
@@ -124,7 +134,7 @@ rust\target\release\mchose-battery-tray.exe --history
 
 不要改写已推送的提交、标签或 Release 资产。用户没有明确要求时，不要自行升级版本或发布。
 
-1. 确认 `git status` 干净、`cargo test`（27 项）全部通过；改了 `png-tools` 代码再跑 `cargo check --features png-tools`。
+1. 确认 `git status` 干净、`cargo test`（当前 30 项）全部通过；改了 `png-tools` 代码再跑 `cargo check --features png-tools`。
 2. 同步版本号：`rust/Cargo.toml`、`rust/Cargo.lock`（Cargo 自动更新）、`rust/assets/app.rc`（`FILEVERSION`、`PRODUCTVERSION`、`FileVersion`、`ProductVersion`）、根目录中英文 README 的徽章 / 下载文件名 / CLI 示例 / 更新日志、`rust/README.md`。
 3. `cargo build --release`；核对 `--version`、文件版本、图标资源、文件大小与 SHA-256。不要用带 `png-tools` 的构建发布。
 4. 部署到本地运行位置：确认并停止旧的 `dist\2.4G电量托盘-Rust.exe` 实例，复制新 exe 到 `dist\`，重新启动并检查进程、日志和托盘。**正在运行的 dist exe 被锁定不能作为上传源。**
@@ -154,7 +164,7 @@ GitHub 账号 `Sanye223`，本机凭据由 Git Credential Manager 提供（`git 
 ## 接手后建议先做的事
 
 1. 读 `AGENTS.md`（规则）、`README.md`（用户视角）和本文件。
-2. `git status` / `git log -5 --oneline --decorate` 确认在 `v2.3.0` 对应提交或之后的新提交；不要误处理 `video/`。
+2. `git status` / `git log -5 --oneline --decorate` 确认在 `v2.3.1` 对应提交或之后的新提交；不要误处理 `video/`。
 3. 如需改代码：先 `cargo test`，改完再测；涉及 UI 时重新生成 `rust/docs/` 截图并同步两份 README。
-4. 如用户要发新版本：按上面的发布流程走，不要复用 v2.3.0 的标签或资产。
+4. 如用户要发新版本：按上面的发布流程走，不要复用 v2.3.1 的标签或资产。
 5. 如用户要处理视频：先看本地 `video/HANDOFF.md`，上传由用户完成。

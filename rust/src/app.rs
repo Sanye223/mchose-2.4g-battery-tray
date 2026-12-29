@@ -121,7 +121,6 @@ pub struct App {
     pub poll_running: bool,
     pub pending_refresh: bool,
     pub dpi_reading: bool,
-    pub dpi_checked_at: Option<Instant>,
     pub dpi_setting: bool,
     pub first_poll_done: bool,
 }
@@ -185,7 +184,6 @@ impl App {
             poll_running: false,
             pending_refresh: false,
             dpi_reading: false,
-            dpi_checked_at: None,
             dpi_setting: false,
             first_poll_done: false,
         }
@@ -377,14 +375,10 @@ impl App {
         };
         let mut dpi = String::new();
         if let Some(cfg) = &self.dpi_cfg {
-            let stage = if self.state.mode.contains("有线") {
-                cfg.wired_stage
-            } else {
-                cfg.wireless_stage
-            };
-            if (stage as usize) < 6 {
-                let vx = cfg.dpi_x[stage as usize];
-                let vy = cfg.dpi_y[stage as usize];
+            if let Some(stage) = cfg.current_stage(self.state.mode.contains("有线")) {
+                let stage = stage as usize;
+                let vx = cfg.dpi_x[stage];
+                let vy = cfg.dpi_y[stage];
                 if vx != 0 {
                     if vy != 0 && vy != vx {
                         dpi = format!(" · DPI {vx}/{vy}");
@@ -512,8 +506,16 @@ impl App {
                 self.dpi_reading = false;
                 if let Some(cfg) = cfg {
                     if self.dpi_cfg.as_ref() != Some(&cfg) {
+                        util::log(&format!(
+                            "DPI 配置更新：USB 档位 {}，2.4G 档位 {}",
+                            cfg.wired_stage, cfg.wireless_stage
+                        ));
                         self.dpi_cfg = Some(cfg);
                         self.update_tray(NIF_TIP);
+                        // 菜单显示期间读到新档位时，就地重建菜单，不必等重新打开。
+                        if self.menu.visible {
+                            self.menu_refresh_model();
+                        }
                     }
                 }
             }
@@ -676,26 +678,9 @@ impl App {
             }
         }
 
-        // 每 30 秒最多刷新一次 DPI 配置缓存（成功读数后）。
-        if result.ok
-            && !self.dpi_reading
-            && self
-                .dpi_checked_at
-                .map(|t| now.duration_since(t) > Duration::from_secs(30))
-                .unwrap_or(true)
-        {
-            self.dpi_checked_at = Some(now);
-            self.dpi_reading = true;
-            let tx = self.tx.clone();
-            let hwnd = self.tray_hwnd;
-            std::thread::spawn(move || {
-                let cfg = hid::read_config();
-                if tx.send(UiEvent::DpiConfig(cfg)).is_ok() {
-                    unsafe {
-                        PostMessageW(hwnd, WM_APP_EVENT, 0, 0);
-                    }
-                }
-            });
+        // 每次电量读取成功都刷新 DPI 配置与当前档位，不再额外限流。
+        if result.ok {
+            self.start_dpi_refresh();
         }
 
         self.light_taskbar = win_util::taskbar_is_light();
@@ -867,6 +852,25 @@ impl App {
         });
     }
 
+    /// 后台读取一次 DPI 配置（含 USB / 2.4G 当前档位），读完后通过 UI 事件更新界面。
+    /// 已有读数在途或正在写入 DPI 时跳过，避免重复读取与读写交错。
+    pub(crate) fn start_dpi_refresh(&mut self) {
+        if self.dpi_reading || self.dpi_setting {
+            return;
+        }
+        self.dpi_reading = true;
+        let tx = self.tx.clone();
+        let hwnd = self.tray_hwnd;
+        std::thread::spawn(move || {
+            let cfg = hid::read_config();
+            if tx.send(UiEvent::DpiConfig(cfg)).is_ok() {
+                unsafe {
+                    PostMessageW(hwnd, WM_APP_EVENT, 0, 0);
+                }
+            }
+        });
+    }
+
     pub fn quit(&mut self) {
         if self.stopping {
             return;
@@ -975,5 +979,64 @@ fn pct_display(p: Option<u8>) -> String {
     match p {
         Some(v) => v.to_string(),
         None => "None".to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn app_for_dpi_test() -> App {
+        let mut app = App::new(Config::default(), Vec::new(), true, false);
+        app.state.mode = "2.4G 无线".into();
+        app.state.percent = Some(80);
+        app.state.status = "未充电".into();
+        app.dpi_cfg = Some(DpiConfig {
+            wired_stage: 1,
+            wireless_stage: 2,
+            dpi_x: [400, 800, 1600, 3200, 6400, 26000],
+            dpi_y: [400, 800, 1600, 3200, 6400, 26000],
+            ..Default::default()
+        });
+        let model = app.menu_build_model();
+        app.menu.model = Some(model);
+        app.menu.visible = true;
+        app
+    }
+
+    fn checked_dpi_stage(app: &App) -> Option<usize> {
+        let model = app.menu.model.as_ref()?;
+        let sub = model.subs.iter().find(|s| s.title == "DPI 档位")?;
+        sub.rows.iter().position(|r| {
+            matches!(&r.kind, crate::menu::MenuRowKind::Item(it) if it.checked)
+        })
+    }
+
+    #[test]
+    fn dpi_config_event_refreshes_open_menu_live() {
+        let mut app = app_for_dpi_test();
+        assert_eq!(checked_dpi_stage(&app), Some(2));
+        let mut cfg = app.dpi_cfg.clone().unwrap();
+        cfg.wireless_stage = 4;
+        app.dpi_reading = true;
+        app.handle_event(UiEvent::DpiConfig(Some(cfg)));
+        assert!(!app.dpi_reading);
+        assert_eq!(app.dpi_cfg.as_ref().unwrap().wireless_stage, 4);
+        assert_eq!(checked_dpi_stage(&app), Some(4));
+
+        // 菜单关闭时同样更新缓存，但不重建（也不渲染）菜单。
+        app.menu.visible = false;
+        let mut cfg = app.dpi_cfg.clone().unwrap();
+        cfg.wireless_stage = 5;
+        app.dpi_reading = true;
+        app.handle_event(UiEvent::DpiConfig(Some(cfg)));
+        assert_eq!(app.dpi_cfg.as_ref().unwrap().wireless_stage, 5);
+        assert_eq!(checked_dpi_stage(&app), Some(4));
+
+        // 读取失败时保留上次档位。
+        app.dpi_reading = true;
+        app.handle_event(UiEvent::DpiConfig(None));
+        assert!(!app.dpi_reading);
+        assert_eq!(app.dpi_cfg.as_ref().unwrap().wireless_stage, 5);
     }
 }

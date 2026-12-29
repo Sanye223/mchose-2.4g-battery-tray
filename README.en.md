@@ -8,13 +8,13 @@
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4" alt="Windows 10/11">
   <img src="https://img.shields.io/badge/language-Rust-DEA584" alt="Rust">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT">
-  <a href="https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest"><img src="https://img.shields.io/badge/release-v2.3.0-blue" alt="release v2.3.0"></a>
+  <a href="https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest"><img src="https://img.shields.io/badge/release-v2.3.1-blue" alt="release v2.3.1"></a>
   <img src="https://img.shields.io/badge/verified%20on-MCHOSE%20A7%20Pro-orange" alt="A7 Pro">
 </p>
 
 A Windows tray utility that needs no vendor suite: it keeps your MCHOSE wireless mouse battery level in the notification area, and also supports switching DPI profiles, starting with Windows and viewing a day-by-day battery history. All communication goes through the vendor-defined HID channel of the official firmware, so there is no need to install MCHOSE M HUB.
 
-**v2.3.0 is a Rust rewrite** (since v2.1.0): a single ~0.93 MiB exe with no Python or VC runtime dependency. Configuration and battery history are fully compatible with the previous Python version and reuse the data under `%APPDATA%\MchoseBattery`.
+**v2.3.1 is a Rust rewrite** (since v2.1.0): a single ~0.93 MiB exe with no Python or VC runtime dependency. Configuration and battery history are fully compatible with the previous Python version and reuse the data under `%APPDATA%\MchoseBattery`.
 
 <p align="center">
   <img src="rust/docs/panel.png" width="330" alt="Battery panel">
@@ -32,9 +32,13 @@ A Windows tray utility that needs no vendor suite: it keeps your MCHOSE wireless
 
 ## 📦 Download
 
-Download `MCHOSE-Battery-Tray-v2.3.0.exe` from [Releases](https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest) and double-click to run. The app makes no network connections; data is stored only under `%APPDATA%\MchoseBattery`.
+Download `MCHOSE-Battery-Tray-v2.3.1.exe` from [Releases](https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest) and double-click to run. The app makes no network connections; data is stored only under `%APPDATA%\MchoseBattery`.
 
 > The old Python version (v1.0.x) is still available in earlier Releases. The current main branch is the Rust rewrite.
+
+## ✨ What's new in v2.3.1
+
+- **Instant DPI stage refresh**: after switching DPI profiles on the mouse itself, opening the tray context menu immediately re-reads the DPI configuration instead of waiting for the next battery poll, and the old 30-second throttle is gone. If a new stage is read while the menu is open, the menu and tray tooltip are refreshed in place; every successful battery refresh also updates the DPI profile.
 
 ## ✨ What's new in v2.3.0
 
@@ -74,7 +78,7 @@ Download `MCHOSE-Battery-Tray-v2.3.0.exe` from [Releases](https://github.com/San
 
 **DPI & settings**
 
-- Six DPI profiles in the context menu (defaults: 400 / 800 / 1600 / 3200 / 6400 / 26000), with automatic read-back verification after writing; supported over both USB and 2.4G.
+- Six DPI profiles in the context menu (defaults: 400 / 800 / 1600 / 3200 / 6400 / 26000), with automatic read-back verification after writing; supported over both USB and 2.4G. After switching profiles on the mouse itself, opening the context menu re-reads the current stage immediately, and every battery refresh also updates DPI.
 - Refresh interval from 30 seconds to 10 minutes; automatically switches to 10-second fast polling while charging over cable.
 - Low battery threshold (10%–40% adjustable) and start with Windows (HKCU Run).
 
@@ -110,14 +114,14 @@ Download `MCHOSE-Battery-Tray-v2.3.0.exe` from [Releases](https://github.com/San
 Command-line options (for troubleshooting):
 
 ```bat
-MCHOSE-Battery-Tray-v2.3.0.exe --cli          :: read battery once and exit
-MCHOSE-Battery-Tray-v2.3.0.exe --panel        :: start and open the panel
-MCHOSE-Battery-Tray-v2.3.0.exe --history      :: start and open the battery history window
-MCHOSE-Battery-Tray-v2.3.0.exe --menu         :: start and open the context menu
-MCHOSE-Battery-Tray-v2.3.0.exe --scan         :: list candidate HID interfaces and raw replies
-MCHOSE-Battery-Tray-v2.3.0.exe --dpi          :: read DPI configuration
-MCHOSE-Battery-Tray-v2.3.0.exe --set-dpi N    :: switch to profile N (0-5)
-MCHOSE-Battery-Tray-v2.3.0.exe --version      :: print the version
+MCHOSE-Battery-Tray-v2.3.1.exe --cli          :: read battery once and exit
+MCHOSE-Battery-Tray-v2.3.1.exe --panel        :: start and open the panel
+MCHOSE-Battery-Tray-v2.3.1.exe --history      :: start and open the battery history window
+MCHOSE-Battery-Tray-v2.3.1.exe --menu         :: start and open the context menu
+MCHOSE-Battery-Tray-v2.3.1.exe --scan         :: list candidate HID interfaces and raw replies
+MCHOSE-Battery-Tray-v2.3.1.exe --dpi          :: read DPI configuration
+MCHOSE-Battery-Tray-v2.3.1.exe --set-dpi N    :: switch to profile N (0-5)
+MCHOSE-Battery-Tray-v2.3.1.exe --version      :: print the version
 ```
 
 ## 🗂 Data location

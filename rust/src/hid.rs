@@ -103,6 +103,22 @@ pub struct DpiConfig {
     pub dpi_y: [u16; 6],
 }
 
+impl DpiConfig {
+    /// 当前连接形态对应的档位索引；读数越界（>= 6）时返回 None。
+    pub fn current_stage(&self, wired: bool) -> Option<u8> {
+        let stage = if wired {
+            self.wired_stage
+        } else {
+            self.wireless_stage
+        };
+        if stage < 6 {
+            Some(stage)
+        } else {
+            None
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 #[allow(dead_code)]
 pub struct ScanRow {
@@ -876,5 +892,20 @@ mod tests {
         assert_eq!(write.len(), 65);
         assert_eq!(write[0], 0x12);
         assert_eq!(write[1], CMD_CONFIG_WRITE ^ 0xFF);
+    }
+
+    #[test]
+    fn current_dpi_stage_follows_connection_and_rejects_invalid() {
+        let mut cfg = DpiConfig {
+            wired_stage: 3,
+            wireless_stage: 2,
+            ..Default::default()
+        };
+        assert_eq!(cfg.current_stage(true), Some(3));
+        assert_eq!(cfg.current_stage(false), Some(2));
+        cfg.wired_stage = 6;
+        cfg.wireless_stage = 15;
+        assert_eq!(cfg.current_stage(true), None);
+        assert_eq!(cfg.current_stage(false), None);
     }
 }

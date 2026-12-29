@@ -8,13 +8,13 @@
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4" alt="Windows 10/11">
   <img src="https://img.shields.io/badge/language-Rust-DEA584" alt="Rust">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT">
-  <a href="https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest"><img src="https://img.shields.io/badge/release-v2.3.0-blue" alt="release v2.3.0"></a>
+  <a href="https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest"><img src="https://img.shields.io/badge/release-v2.3.1-blue" alt="release v2.3.1"></a>
   <img src="https://img.shields.io/badge/verified%20on-MCHOSE%20A7%20Pro-orange" alt="A7 Pro">
 </p>
 
 一个不依赖厂商套件的 Windows 托盘程序：在任务栏通知区域常驻显示迈从（MCHOSE）无线鼠标的电量，并支持切换 DPI 档位、开机自启、按天查看电量变化记录。所有通信都走官方固件的厂商自定义 HID 通道，无需安装 MCHOSE M HUB。
 
-**v2.3.0 为 Rust 重写版**（自 v2.1.0 起）：单个 exe 约 0.93 MiB，无需 Python 或 VC 运行库；配置与电量历史与旧 Python 版完全兼容，直接沿用 `%APPDATA%\MchoseBattery` 下的数据。
+**v2.3.1 为 Rust 重写版**（自 v2.1.0 起）：单个 exe 约 0.93 MiB，无需 Python 或 VC 运行库；配置与电量历史与旧 Python 版完全兼容，直接沿用 `%APPDATA%\MchoseBattery` 下的数据。
 
 <p align="center">
   <img src="rust/docs/panel.png" width="330" alt="电量面板">
@@ -32,9 +32,13 @@
 
 ## 📦 下载
 
-从 [Releases](https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest) 下载 `MCHOSE-Battery-Tray-v2.3.0.exe`，双击即可运行。程序不联网，数据只保存在 `%APPDATA%\MchoseBattery`。
+从 [Releases](https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest) 下载 `MCHOSE-Battery-Tray-v2.3.1.exe`，双击即可运行。程序不联网，数据只保存在 `%APPDATA%\MchoseBattery`。
 
 > 旧 Python 版（v1.0.x）仍可在历史 Release 中获取；当前主分支为 Rust 重写版本。
+
+## ✨ v2.3.1 更新
+
+- **DPI 当前档位即时刷新**：在鼠标本体上切换 DPI 档位后，右键打开托盘菜单会立即重新读取 DPI 配置，不再等下一次电量刷新，也取消了原先最多 30 秒才读取一次的限制；菜单显示期间读到新档位会就地刷新勾选与托盘提示，平时每次电量读取成功后同样会刷新 DPI
 
 ## ✨ v2.3.0 更新
 
@@ -74,7 +78,7 @@
 
 **DPI 与设置**
 
-- 右键菜单 6 档 DPI（默认 400 / 800 / 1600 / 3200 / 6400 / 26000），写入后自动读回校验；USB / 2.4G 两路均支持
+- 右键菜单 6 档 DPI（默认 400 / 800 / 1600 / 3200 / 6400 / 26000），写入后自动读回校验；USB / 2.4G 两路均支持；在鼠标本体上切换档位后，打开右键菜单会立即重读当前档位并刷新显示，平时每次电量刷新后也会同步 DPI
 - 刷新间隔 30 秒 ~ 10 分钟，插线充电时自动切到 10 秒快轮询
 - 低电量阈值（10% ~ 40% 可调）、开机自启（HKCU Run）
 
@@ -110,14 +114,14 @@
 命令行参数（排查用）：
 
 ```bat
-MCHOSE-Battery-Tray-v2.3.0.exe --cli          :: 读一次电量后退出
-MCHOSE-Battery-Tray-v2.3.0.exe --panel        :: 启动并直接打开面板
-MCHOSE-Battery-Tray-v2.3.0.exe --history      :: 启动并直接打开电量记录窗口
-MCHOSE-Battery-Tray-v2.3.0.exe --menu         :: 启动并直接打开右键菜单
-MCHOSE-Battery-Tray-v2.3.0.exe --scan         :: 打印候选 HID 接口与原始回包
-MCHOSE-Battery-Tray-v2.3.0.exe --dpi          :: 读取 DPI 配置
-MCHOSE-Battery-Tray-v2.3.0.exe --set-dpi N    :: 切换到第 N 档（0-5）
-MCHOSE-Battery-Tray-v2.3.0.exe --version      :: 显示版本
+MCHOSE-Battery-Tray-v2.3.1.exe --cli          :: 读一次电量后退出
+MCHOSE-Battery-Tray-v2.3.1.exe --panel        :: 启动并直接打开面板
+MCHOSE-Battery-Tray-v2.3.1.exe --history      :: 启动并直接打开电量记录窗口
+MCHOSE-Battery-Tray-v2.3.1.exe --menu         :: 启动并直接打开右键菜单
+MCHOSE-Battery-Tray-v2.3.1.exe --scan         :: 打印候选 HID 接口与原始回包
+MCHOSE-Battery-Tray-v2.3.1.exe --dpi          :: 读取 DPI 配置
+MCHOSE-Battery-Tray-v2.3.1.exe --set-dpi N    :: 切换到第 N 档（0-5）
+MCHOSE-Battery-Tray-v2.3.1.exe --version      :: 显示版本
 ```
 
 ## 🗂 数据位置

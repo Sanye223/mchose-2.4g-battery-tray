@@ -1526,7 +1526,8 @@ impl App {
         let stage = self
             .dpi_cfg
             .as_ref()
-            .map(|cfg| if st.mode.contains("有线") { cfg.wired_stage } else { cfg.wireless_stage } as i32);
+            .and_then(|cfg| cfg.current_stage(st.mode.contains("有线")))
+            .map(i32::from);
         let mut dpi_rows = Vec::new();
         for k in 0..6usize {
             let mut it = MenuItem::new(&self.dpi_label(k), MenuIcon::Dpi);
@@ -1646,6 +1647,9 @@ impl App {
         if self.menu.hwnd != 0 {
             return;
         }
+        // 打开菜单时立即后台读取一次 DPI：鼠标本体切换档位后不必等下一次电量轮询。
+        // 读到结果后若菜单还开着，会由 DpiConfig 事件就地重建菜单。
+        self.start_dpi_refresh();
         let model = self.menu_build_model();
         let k = win_util::dpi_scale().max(0.5);
         let mut pt = POINT { x: 0, y: 0 };
@@ -1757,6 +1761,17 @@ impl App {
         let layout = layout_menu(model, self.menu.anchor, self.menu.k, self.menu.active_sub, work);
         self.menu.layout = layout;
         self.menu_apply();
+    }
+
+    /// 菜单显示期间状态变化（例如后台读到新的 DPI 当前档位）时重建模型并重绘。
+    /// 保留当前展开的子菜单与悬停位置；仅影响内容的缓存失效，子菜单阴影按尺寸复用。
+    pub(crate) fn menu_refresh_model(&mut self) {
+        let model = self.menu_build_model();
+        self.menu.model = Some(model);
+        self.menu.cache.main_key = None;
+        self.menu.cache.main_layers = None;
+        self.menu.cache.bases.clear();
+        self.menu_relayout();
     }
 
     fn menu_apply(&mut self) {
@@ -2524,5 +2539,50 @@ mod tests {
         // 两个子菜单高度一致，只应生成过一份阴影；整窗底图则各缓存一份。
         assert_eq!(st.cache.sub_shadows.len(), 1);
         assert_eq!(st.cache.bases.len(), 3);
+    }
+
+    #[test]
+    fn rebuilding_model_updates_checked_dpi_stage() {
+        use crate::hid::DpiConfig;
+
+        let mut app = App::new(crate::config::Config::default(), Vec::new(), true, false);
+        app.state.mode = "2.4G 无线".into();
+        app.state.percent = Some(80);
+        app.state.status = "未充电".into();
+        app.dpi_cfg = Some(DpiConfig {
+            wired_stage: 1,
+            wireless_stage: 4,
+            dpi_x: [400, 800, 1600, 3200, 6400, 26000],
+            dpi_y: [400, 800, 1600, 3200, 6400, 26000],
+            ..Default::default()
+        });
+        let model = app.menu_build_model();
+        app.menu.model = Some(model);
+        app.menu.visible = true;
+
+        let checked_stage = |model: &MenuModel| -> Option<usize> {
+            let sub = model.subs.iter().find(|s| s.title == "DPI 档位")?;
+            sub.rows.iter().position(|r| matches!(&r.kind, MenuRowKind::Item(it) if it.checked))
+        };
+        assert_eq!(checked_stage(app.menu.model.as_ref().unwrap()), Some(4));
+
+        // 模拟后台读到鼠标本体切到了新档位：就地重建模型后勾选与提示都应更新。
+        if let Some(cfg) = app.dpi_cfg.as_mut() {
+            cfg.wireless_stage = 5;
+        }
+        app.menu.hover_main = Some(3);
+        app.menu.active_sub = Some(0);
+        app.menu_relayout();
+        app.menu_refresh_model();
+        let model = app.menu.model.as_ref().unwrap();
+        assert_eq!(checked_stage(model), Some(5));
+        let dpi_hint = model.rows.iter().find_map(|r| match &r.kind {
+            MenuRowKind::Item(it) if it.hint.contains("DPI") => Some(it.hint.clone()),
+            _ => None,
+        });
+        assert_eq!(dpi_hint.as_deref(), Some("26000 DPI"));
+        // 展开的子菜单与悬停项保持不变。
+        assert_eq!(app.menu.active_sub, Some(0));
+        assert_eq!(app.menu.hover_main, Some(3));
     }
 }
