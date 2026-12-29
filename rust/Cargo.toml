@@ -1,6 +1,6 @@
 [package]
 name = "mchose-battery-tray"
-version = "2.4.0"
+version = "2.4.1"
 edition = "2021"
 build = "build.rs"
 description = "MCHOSE 2.4G battery tray (Rust rewrite)"
@@ -34,6 +34,12 @@ windows-sys = { version = "0.52", features = [
     "Win32_Security",
 ] }
 winreg = "0.55"
+windows = { version = "0.61.3", default-features = false, features = [
+    "Win32_Foundation",
+    "Win32_Graphics_DirectWrite",
+    "Win32_Graphics_Gdi",
+] }
+windows-core = "0.61.2"
 
 [features]
 default = []

@@ -306,10 +306,10 @@ impl App {
 
         // 字体与右键菜单对齐：标题 16px 粗体、副标题 13px、正文/按钮 14px、提示 12.5px，均为微软雅黑 UI。
         let tx = m + tile + 16.0 * k;
-        gfx::draw_text_top(&mut pm, &fonts.yahei_bold, "2.4G 电量托盘", tx, 22.0 * k, 16.0 * k, c.fg);
+        gfx::draw_text_top(&mut pm, &fonts.ui_bold, "2.4G 电量托盘", tx, 22.0 * k, 16.0 * k, c.fg);
         gfx::draw_text_top(
             &mut pm,
-            &fonts.yahei,
+            &fonts.ui,
             "MCHOSE 无线鼠标电量托盘 · Rust 版",
             tx,
             47.0 * k,
@@ -317,22 +317,22 @@ impl App {
             c.sub,
         );
         let version = format!("版本 v{}", env!("CARGO_PKG_VERSION"));
-        gfx::draw_text_top(&mut pm, &fonts.yahei, &version, tx, 71.0 * k, 12.5 * k, c.accent);
+        gfx::draw_text_top(&mut pm, &fonts.ui, &version, tx, 71.0 * k, 12.5 * k, c.accent);
 
         // 分隔线
         gfx::draw_line(&mut pm, m, 106.0 * k, w - m, 106.0 * k, c.line, 1.0);
 
         // 简介（14px，与菜单项文字一致）
         let line1 = gfx::ellipsize(
-            &fonts.yahei,
+            &fonts.ui,
             "查看 MCHOSE 无线鼠标电量，支持 DPI 档位切换",
             14.0 * k,
             (w - 2.0 * m).max(0.0),
         );
-        gfx::draw_text_top(&mut pm, &fonts.yahei, &line1, m, 118.0 * k, 14.0 * k, c.fg);
+        gfx::draw_text_top(&mut pm, &fonts.ui, &line1, m, 118.0 * k, 14.0 * k, c.fg);
         gfx::draw_text_top(
             &mut pm,
-            &fonts.yahei,
+            &fonts.ui,
             "刷新间隔、低电量提醒与电量变化记录。",
             m,
             142.0 * k,
@@ -347,10 +347,10 @@ impl App {
         let link_y0 = 172.0 * k;
         let link_h = 34.0 * k;
         let link_icon = 18.0 * k;
-        let prefix_w = gfx::measure_text(&fonts.yahei, link_prefix, link_px);
+        let prefix_w = gfx::measure_text(&fonts.ui, link_prefix, link_px);
         let icon_x = m + prefix_w + 6.0 * k;
         let text_x = icon_x + link_icon + 8.0 * k;
-        let text_w = gfx::measure_text(&fonts.yahei, link_text, link_px);
+        let text_w = gfx::measure_text(&fonts.ui, link_text, link_px);
         let link_x0 = m - 6.0 * k;
         let link_x1 = text_x + text_w + 8.0 * k;
         self.about.link_rect = (
@@ -377,11 +377,11 @@ impl App {
             link_icon,
             c.accent,
         );
-        let (asc, desc, _) = gfx::line_metrics(&fonts.yahei, link_px);
+        let (asc, desc, _) = gfx::line_metrics(&fonts.ui, link_px);
         let baseline = link_y0 + link_h / 2.0 + (asc + desc) / 2.0;
         gfx::draw_text(
             &mut pm,
-            &fonts.yahei,
+            &fonts.ui,
             link_prefix,
             m,
             baseline,
@@ -390,7 +390,7 @@ impl App {
         );
         gfx::draw_text(
             &mut pm,
-            &fonts.yahei,
+            &fonts.ui,
             link_text,
             text_x,
             baseline,
@@ -428,7 +428,7 @@ impl App {
         gfx::stroke_rrect(&mut pm, btn_x0, btn_y0, btn_w, btn_h, 6.0 * k, 1.0, c.line);
         gfx::draw_text_center(
             &mut pm,
-            &fonts.yahei,
+            &fonts.ui,
             "关闭",
             (btn_x0 + btn_x1) / 2.0,
             (btn_y0 + btn_y1) / 2.0,
@@ -437,7 +437,7 @@ impl App {
         );
         gfx::draw_text_top(
             &mut pm,
-            &fonts.yahei,
+            &fonts.ui,
             "MIT License · © 2026 Sanye233",
             m,
             btn_y0 + 9.0 * k,

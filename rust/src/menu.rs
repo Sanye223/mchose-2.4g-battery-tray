@@ -940,20 +940,20 @@ fn draw_menu_item(
             draw_chevron(pm, x0 + w - 20.0 * k, cy, 16.0 * k, chev_col);
             let hint_right = x0 + w - 34.0 * k;
             if !item.hint.is_empty() {
-                let hw = gfx::measure_text(&fonts.yahei, &item.hint, hint_px);
-                text_right(pm, &fonts.yahei, &item.hint, hint_right, vbase(&fonts.yahei, hint_px, cy), hint_px, p.sub);
+                let hw = gfx::measure_text(&fonts.ui, &item.hint, hint_px);
+                text_right(pm, &fonts.ui, &item.hint, hint_right, vbase(&fonts.ui, hint_px, cy), hint_px, p.sub);
                 label_max_right = hint_right - hw - 8.0 * k;
             } else {
                 label_max_right = hint_right - 4.0 * k;
             }
         } else if !item.hint.is_empty() {
-            let hw = gfx::measure_text(&fonts.yahei, &item.hint, hint_px);
+            let hw = gfx::measure_text(&fonts.ui, &item.hint, hint_px);
             text_right(
                 pm,
-                &fonts.yahei,
+                &fonts.ui,
                 &item.hint,
                 x0 + w - 18.0 * k,
-                vbase(&fonts.yahei, hint_px, cy),
+                vbase(&fonts.ui, hint_px, cy),
                 hint_px,
                 p.sub,
             );
@@ -968,13 +968,13 @@ fn draw_menu_item(
     } else {
         p.fg
     };
-    let label = gfx::ellipsize(&fonts.yahei, &item.label, label_px, (label_max_right - label_x).max(0.0));
+    let label = gfx::ellipsize(&fonts.ui, &item.label, label_px, (label_max_right - label_x).max(0.0));
     gfx::draw_text(
         pm,
-        &fonts.yahei,
+        &fonts.ui,
         &label,
         label_x,
-        vbase(&fonts.yahei, label_px, cy),
+        vbase(&fonts.ui, label_px, cy),
         label_px,
         label_color,
     );
@@ -1019,19 +1019,19 @@ fn draw_header(pm: &mut Pixmap, main: Rect, h: &MenuHeader, p: &MenuPalette, k: 
         Some(v) => format!("{v}%"),
         None => "--".to_string(),
     };
-    let pct_w = gfx::measure_text(&fonts.seguisb, &pct_text, pct_px);
-    let status_w = gfx::measure_text(&fonts.yahei, &h.status, status_px);
+    let pct_w = gfx::measure_text(&fonts.latin_bold, &pct_text, pct_px);
+    let status_w = gfx::measure_text(&fonts.ui, &h.status, status_px);
     let right_w = pct_w.max(status_w);
     let max_text_w = (right - right_w - 10.0 * k - text_x).max(20.0 * k);
 
     let name_px = 16.0 * k;
     let sub_px = 13.0 * k;
-    let name = gfx::ellipsize(&fonts.yahei_bold, &h.device, name_px, max_text_w);
-    gfx::draw_text(pm, &fonts.yahei_bold, &name, text_x, y0 + 35.0 * k, name_px, p.fg);
-    let subtitle = gfx::ellipsize(&fonts.yahei, &h.subtitle, sub_px, max_text_w);
-    gfx::draw_text(pm, &fonts.yahei, &subtitle, text_x, y0 + 57.0 * k, sub_px, p.sub);
+    let name = gfx::ellipsize(&fonts.ui_bold, &h.device, name_px, max_text_w);
+    gfx::draw_text(pm, &fonts.ui_bold, &name, text_x, y0 + 35.0 * k, name_px, p.fg);
+    let subtitle = gfx::ellipsize(&fonts.ui, &h.subtitle, sub_px, max_text_w);
+    gfx::draw_text(pm, &fonts.ui, &subtitle, text_x, y0 + 57.0 * k, sub_px, p.sub);
 
-    text_right(pm, &fonts.seguisb, &pct_text, right, y0 + 36.0 * k, pct_px, p.fg);
+    text_right(pm, &fonts.latin_bold, &pct_text, right, y0 + 36.0 * k, pct_px, p.fg);
     let status_col = if h.percent.is_none() {
         p.sub
     } else if h.charging {
@@ -1041,7 +1041,7 @@ fn draw_header(pm: &mut Pixmap, main: Rect, h: &MenuHeader, p: &MenuPalette, k: 
     } else {
         p.sub
     };
-    text_right(pm, &fonts.yahei, &h.status, right, y0 + 57.0 * k, status_px, status_col);
+    text_right(pm, &fonts.ui, &h.status, right, y0 + 57.0 * k, status_px, status_col);
 
     // 电量条
     let bar_x = x0 + pad;
@@ -1102,10 +1102,10 @@ fn draw_submenu_content(
     let title_cy = sr.y0 as f32 + (SUB_PAD_V + SUB_TITLE_H / 2.0) * k;
     gfx::draw_text(
         pm,
-        &fonts.yahei_bold,
+        &fonts.ui_bold,
         &sub.title,
         sr.x0 as f32 + 16.0 * k,
-        vbase(&fonts.yahei_bold, 12.0 * k, title_cy),
+        vbase(&fonts.ui_bold, 12.0 * k, title_cy),
         12.0 * k,
         p.sub,
     );

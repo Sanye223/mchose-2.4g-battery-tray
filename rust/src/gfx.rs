@@ -1,25 +1,32 @@
 //! 2D 绘制：图标（鼠标/电池/数字/圆环）、中文文字、圆角矩形、模糊等。
-//! 图形用 tiny-skia；文字借系统 GDI ClearType 渲染成子像素蒙版再混合（不把几十 MB 的字体读进进程）。
+//! 图形用 tiny-skia；文字用 DirectWrite 生成灰度覆盖率蒙版（Noto Sans SC + 内嵌 Inter）再混合。
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::c_void;
-use std::sync::OnceLock;
+use std::mem::ManuallyDrop;
+use std::rc::Rc;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use tiny_skia::{
     BlendMode, FillRule, LineCap, LineJoin, Mask, Paint, Path, PathBuilder, Pixmap, Rect, Stroke,
     Transform,
 };
-use windows_sys::Win32::Foundation::SIZE;
-use windows_sys::Win32::Graphics::Gdi::{
-    CreateCompatibleDC, CreateDIBSection, CreateFontW, DeleteDC, DeleteObject,
-    GetTextExtentPoint32W, GetTextMetricsW, SelectObject, SetBkColor, SetBkMode, SetTextColor,
-    TextOutW, CLEARTYPE_QUALITY, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CLIP_DEFAULT_PRECIS,
-    DEFAULT_CHARSET, DEFAULT_PITCH, DIB_RGB_COLORS, FF_DONTCARE, HDC, HFONT, OPAQUE,
-    OUT_DEFAULT_PRECIS, TEXTMETRICW,
+use windows::core::{implement, w, Interface, IUnknown, Ref, BOOL, HSTRING};
+use windows::Win32::Graphics::DirectWrite::{
+    DWriteCreateFactory, IDWriteFactory, IDWriteFactory2, IDWriteFactory5, IDWriteFontCollection,
+    IDWriteFontFace, IDWriteFontFace2, IDWriteFontSet, IDWriteFontSetBuilder1,
+    IDWriteInMemoryFontFileLoader,
+    IDWriteInlineObject, IDWritePixelSnapping_Impl, IDWriteRenderingParams, IDWriteRenderingParams1,
+    IDWriteTextFormat, IDWriteTextRenderer, IDWriteTextRenderer_Impl, DWRITE_FACTORY_TYPE_SHARED,
+    DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT, DWRITE_GLYPH_OFFSET,
+    DWRITE_GLYPH_RUN, DWRITE_GLYPH_RUN_DESCRIPTION, DWRITE_GRID_FIT_MODE, DWRITE_LINE_METRICS,
+    DWRITE_MATRIX, DWRITE_MEASURING_MODE, DWRITE_MEASURING_MODE_NATURAL,
+    DWRITE_OUTLINE_THRESHOLD_ANTIALIASED, DWRITE_PARAGRAPH_ALIGNMENT_NEAR,
+    DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC, DWRITE_RENDERING_MODE_OUTLINE, DWRITE_STRIKETHROUGH,
+    DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE, DWRITE_TEXT_METRICS,
+    DWRITE_TEXTURE_ALIASED_1x1, DWRITE_UNDERLINE, DWRITE_WORD_WRAPPING_NO_WRAP,
 };
-
-use crate::util;
 
 pub const DIM_ALPHA: u8 = 90;
 const MOUSE_ASPECT: f32 = 0.68;
@@ -244,7 +251,40 @@ pub fn bolt_points(cx: f32, cy: f32, h: f32) -> Vec<(f32, f32)> {
         .collect()
 }
 
-// ------------------------------------------------------------------ 字体
+// ------------------------------------------------------------------ 字体与文字
+//
+// 方案参考 GXSZone/ClipboardX：UI 字体从系统已安装字体中按优先级选择（Noto Sans SC
+// 优先），英文/数字使用内嵌的 Inter，排版与字形光栅化由 DirectWrite 完成。ClipboardX
+// 的透明窗口走 DirectWrite 灰度抗锯齿；本项目同样是分层窗口，因此不使用 ClearType
+// 子像素，避免半透明背景上的 RGB 彩边。混合时沿用 DirectWrite 的 gamma 与增强对比度
+// 参数（系数表来自 GPUI / Microsoft Terminal 的推导）。
+
+// 内嵌 Inter 子集：只保留界面实际使用的 Regular / SemiBold 两个字重，覆盖
+// ASCII 与「→」等少量符号；不改变所用字形的轮廓和度量，避免增大 exe。
+const INTER_REGULAR: &[u8] = include_bytes!("../assets/fonts/Inter-Regular.ttf");
+const INTER_SEMIBOLD: &[u8] = include_bytes!("../assets/fonts/Inter-SemiBold.ttf");
+
+/// 主界面中文字体候选（顺序与 ClipboardX 一致，最后保留 Inter 作为兜底）。
+const UI_FONT_CANDIDATES: &[&str] = &[
+    "Noto Sans SC",
+    "Noto Sans CJK SC",
+    "Source Han Sans SC",
+    "Source Han Sans CN",
+    "PingFang SC",
+    "HarmonyOS Sans SC",
+    "MiSans",
+    "Sarasa UI SC",
+    "Sarasa Gothic SC",
+    "Microsoft YaHei UI",
+    "Microsoft YaHei",
+    "微软雅黑 UI",
+    "微软雅黑",
+    "等线",
+    "WenQuanYi Micro Hei",
+    "WenQuanYi Zen Hei",
+    "Droid Sans Fallback",
+    "Inter",
+];
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct Font {
@@ -253,160 +293,290 @@ pub struct Font {
 }
 
 pub struct Fonts {
-    pub yahei: Font,
-    pub yahei_bold: Font,
-    pub segoe: Font,
-    pub seguisb: Font,
-    pub segmdl: Option<Font>,
+    /// 中文与界面标签：Noto Sans SC Medium（500）；缺失时回退到微软雅黑 UI。
+    pub ui: Font,
+    /// 标题与强调：SemiBold（600），对应 ClipboardX 在 Windows 上避免 700 过粗的做法。
+    pub ui_bold: Font,
+    /// 英文 / 数字：内嵌 Inter Regular。
+    pub latin: Font,
+    /// 重点数值：内嵌 Inter SemiBold。
+    pub latin_bold: Font,
+    /// 线性图标字体（Segoe Fluent Icons / Segoe MDL2 Assets）。
+    pub icons: Option<Font>,
 }
 
 static FONTS: OnceLock<Option<Fonts>> = OnceLock::new();
 
-fn win_fonts_dir() -> std::path::PathBuf {
-    let windir = std::env::var_os("WINDIR")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows"));
-    windir.join("Fonts")
+struct DWriteState {
+    factory: IDWriteFactory,
+    factory2: IDWriteFactory2,
+    system: IDWriteFontCollection,
+    inter: IDWriteFontCollection,
+    params: IDWriteRenderingParams,
+    params1: IDWriteRenderingParams1,
+    // 让内嵌字体的 loader / 字体集与工厂保持存活。
+    _loader: IDWriteInMemoryFontFileLoader,
+    _builder: IDWriteFontSetBuilder1,
+    _set: IDWriteFontSet,
 }
 
-fn has_font_file(file: &str) -> bool {
-    win_fonts_dir().join(file).exists()
+impl DWriteState {
+    fn new() -> Option<Self> {
+        unsafe {
+            let factory: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).ok()?;
+            let factory2: IDWriteFactory2 = factory.cast().ok()?;
+            let factory5: IDWriteFactory5 = factory.cast().ok()?;
+            let mut system = None;
+            factory.GetSystemFontCollection(&mut system, false).ok()?;
+            let system = system?;
+
+            let loader = factory5.CreateInMemoryFontFileLoader().ok()?;
+            factory5.RegisterFontFileLoader(&loader).ok()?;
+            let builder = factory5.CreateFontSetBuilder().ok()?;
+            for data in [INTER_REGULAR, INTER_SEMIBOLD] {
+                let file = loader
+                    .CreateInMemoryFontFileReference(
+                        &factory,
+                        data.as_ptr().cast(),
+                        data.len() as u32,
+                        None,
+                    )
+                    .ok()?;
+                builder.AddFontFile(&file).ok()?;
+            }
+            let set = builder.CreateFontSet().ok()?;
+            let collection = factory5.CreateFontCollectionFromFontSet(&set).ok()?;
+            let inter: IDWriteFontCollection = collection.cast().ok()?;
+            let params = factory.CreateRenderingParams().ok()?;
+            let params1: IDWriteRenderingParams1 = params.cast().ok()?;
+            Some(Self {
+                factory,
+                factory2,
+                system,
+                inter,
+                params,
+                params1,
+                _loader: loader,
+                _builder: builder,
+                _set: set,
+            })
+        }
+    }
 }
 
-/// 只记录字体族/字重；真正的字体由系统 GDI 按需使用，不把大字体文件读进进程。
+thread_local! {
+    /// DirectWrite 对象与 COM 单线程亲和，按线程惰性初始化。
+    static DW: RefCell<Option<DWriteState>> = RefCell::new(None);
+    static MASK_CACHE: RefCell<HashMap<(Font, String, u32), Rc<TextMask>>> =
+        RefCell::new(HashMap::new());
+    static METRICS_CACHE: RefCell<HashMap<(Font, u32), (f32, f32, f32)>> =
+        RefCell::new(HashMap::new());
+}
+
+fn with_dw<R>(f: impl FnOnce(&DWriteState) -> R) -> Option<R> {
+    DW.with(|cell| {
+        let mut guard = cell.borrow_mut();
+        if guard.is_none() {
+            *guard = DWriteState::new();
+        }
+        guard.as_ref().map(f)
+    })
+}
+
+fn family_exists(collection: &IDWriteFontCollection, family: &str) -> bool {
+    unsafe {
+        let name = HSTRING::from(family);
+        let mut index = 0u32;
+        let mut exists = BOOL(0);
+        collection.FindFamilyName(&name, &mut index, &mut exists).is_ok() && exists.as_bool()
+    }
+}
+
+fn pick_ui_family() -> &'static str {
+    with_dw(|dw| {
+        UI_FONT_CANDIDATES
+            .iter()
+            .copied()
+            .find(|family| family_exists(&dw.system, family))
+    })
+    .flatten()
+    .unwrap_or("Inter")
+}
+
+/// 从系统字体中解析主 UI 字体并构建四档字体组合（DirectWrite 按需加载系统字体）。
 pub fn fonts() -> Option<&'static Fonts> {
     FONTS
         .get_or_init(|| {
-            let cjk = if has_font_file("msyh.ttc") {
-                "Microsoft YaHei UI"
-            } else if has_font_file("simhei.ttf") {
-                "SimHei"
-            } else if has_font_file("simsun.ttc") {
-                "SimSun"
-            } else {
-                "Microsoft YaHei UI"
-            };
-            let segmdl = if has_font_file("SegoeIcons.ttf") {
-                Some(Font {
-                    family: "Segoe Fluent Icons",
-                    weight: 400,
-                })
-            } else if has_font_file("segmdl2.ttf") {
-                Some(Font {
-                    family: "Segoe MDL2 Assets",
-                    weight: 400,
-                })
-            } else {
-                None
-            };
-            let some = Some(Fonts {
-                yahei: Font {
-                    family: cjk,
-                    weight: 400,
-                },
-                yahei_bold: Font {
-                    family: cjk,
-                    weight: 700,
-                },
-                segoe: Font {
-                    family: "Segoe UI",
-                    weight: 400,
-                },
-                seguisb: Font {
-                    family: "Segoe UI",
-                    weight: 600,
-                },
-                segmdl,
-            });
-            some
+            let ui = pick_ui_family();
+            let icons = with_dw(|dw| {
+                ["Segoe Fluent Icons", "Segoe MDL2 Assets"]
+                    .iter()
+                    .copied()
+                    .find(|family| family_exists(&dw.system, family))
+                    .map(|family| Font { family, weight: 400 })
+            })
+            .flatten();
+            Some(Fonts {
+                ui: Font { family: ui, weight: 500 },
+                ui_bold: Font { family: ui, weight: 600 },
+                latin: Font { family: "Inter", weight: 400 },
+                latin_bold: Font { family: "Inter", weight: 600 },
+                icons,
+            })
         })
         .as_ref()
 }
 
-thread_local! {
-    static HFONT_CACHE: RefCell<HashMap<(Font, i32), HFONT>> = RefCell::new(HashMap::new());
-}
-
-fn get_hfont(font: &Font, px: f32) -> HFONT {
-    let height = (px.round() as i32).clamp(1, 4096);
-    HFONT_CACHE.with(|cache| {
-        let mut map = cache.borrow_mut();
-        if let Some(&h) = map.get(&(*font, height)) {
-            return h;
-        }
-        let face = util::wide(font.family);
-        let h = unsafe {
-            CreateFontW(
-                -height,
-                0,
-                0,
-                0,
-                font.weight,
-                0,
-                0,
-                0,
-                DEFAULT_CHARSET as u32,
-                OUT_DEFAULT_PRECIS as u32,
-                CLIP_DEFAULT_PRECIS as u32,
-                // ClearType 子像素抗锯齿：小字号下比灰度抗锯齿锐利得多，也是 Windows 原生界面的渲染方式。
-                CLEARTYPE_QUALITY as u32,
-                DEFAULT_PITCH as u32 | FF_DONTCARE as u32,
-                face.as_ptr(),
-            )
-        };
-        map.insert((*font, height), h);
-        h
-    })
-}
-
-fn measure_text_hdc(hdc: HDC, text: &str) -> f32 {
-    let u: Vec<u16> = text.encode_utf16().collect();
-    let mut size = SIZE { cx: 0, cy: 0 };
+fn create_text_format(dw: &DWriteState, font: &Font, px: f32) -> Option<IDWriteTextFormat> {
     unsafe {
-        GetTextExtentPoint32W(hdc, u.as_ptr(), u.len() as i32, &mut size);
-    }
-    size.cx as f32
-}
-
-pub fn measure_text(font: &Font, text: &str, px: f32) -> f32 {
-    if text.is_empty() {
-        return 0.0;
-    }
-    unsafe {
-        let hdc = CreateCompatibleDC(0);
-        if hdc == 0 {
-            return 0.0;
-        }
-        let hfont = get_hfont(font, px);
-        let old = SelectObject(hdc, hfont);
-        let w = measure_text_hdc(hdc, text);
-        SelectObject(hdc, old);
-        DeleteDC(hdc);
-        w
-    }
-}
-
-pub fn line_metrics(font: &Font, px: f32) -> (f32, f32, f32) {
-    unsafe {
-        let hdc = CreateCompatibleDC(0);
-        if hdc == 0 {
-            return (px * 0.8, -px * 0.2, px);
-        }
-        let hfont = get_hfont(font, px);
-        let old = SelectObject(hdc, hfont);
-        let mut tm: TEXTMETRICW = std::mem::zeroed();
-        let ok = GetTextMetricsW(hdc, &mut tm);
-        SelectObject(hdc, old);
-        DeleteDC(hdc);
-        if ok != 0 {
-            (
-                tm.tmAscent as f32,
-                -(tm.tmDescent as f32),
-                tm.tmHeight as f32,
-            )
+        let family = HSTRING::from(font.family);
+        let collection = if font.family == "Inter" {
+            &dw.inter
         } else {
-            (px * 0.8, -px * 0.2, px)
+            &dw.system
+        };
+        let format = dw
+            .factory
+            .CreateTextFormat(
+                &family,
+                collection,
+                DWRITE_FONT_WEIGHT(font.weight.clamp(1, 999)),
+                DWRITE_FONT_STYLE_NORMAL,
+                DWRITE_FONT_STRETCH_NORMAL,
+                px,
+                w!("zh-CN"),
+            )
+            .ok()?;
+        format
+            .SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)
+            .ok()?;
+        format
+            .SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING)
+            .ok()?;
+        format
+            .SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR)
+            .ok()?;
+        Some(format)
+    }
+}
+
+#[derive(Clone)]
+struct RenderedRun {
+    x: f32,
+    face: IDWriteFontFace,
+    em: f32,
+    indices: Vec<u16>,
+    advances: Vec<f32>,
+    offsets: Vec<DWRITE_GLYPH_OFFSET>,
+    sideways: bool,
+    bidi: u32,
+}
+
+#[implement(IDWriteTextRenderer)]
+struct RunCollector {
+    runs: Arc<Mutex<Vec<RenderedRun>>>,
+}
+
+impl IDWritePixelSnapping_Impl for RunCollector_Impl {
+    fn IsPixelSnappingDisabled(&self, _: *const c_void) -> windows::core::Result<BOOL> {
+        Ok(BOOL(1))
+    }
+
+    fn GetCurrentTransform(
+        &self,
+        _: *const c_void,
+        transform: *mut DWRITE_MATRIX,
+    ) -> windows::core::Result<()> {
+        unsafe {
+            *transform = DWRITE_MATRIX {
+                m11: 1.0,
+                m12: 0.0,
+                m21: 0.0,
+                m22: 1.0,
+                dx: 0.0,
+                dy: 0.0,
+            };
         }
+        Ok(())
+    }
+
+    fn GetPixelsPerDip(&self, _: *const c_void) -> windows::core::Result<f32> {
+        Ok(1.0)
+    }
+}
+
+impl IDWriteTextRenderer_Impl for RunCollector_Impl {
+    fn DrawGlyphRun(
+        &self,
+        _: *const c_void,
+        baseline_x: f32,
+        _: f32,
+        _: DWRITE_MEASURING_MODE,
+        glyph_run: *const DWRITE_GLYPH_RUN,
+        _: *const DWRITE_GLYPH_RUN_DESCRIPTION,
+        _: Ref<'_, IUnknown>,
+    ) -> windows::core::Result<()> {
+        unsafe {
+            let gr = &*glyph_run;
+            let count = gr.glyphCount as usize;
+            let indices = std::slice::from_raw_parts(gr.glyphIndices, count).to_vec();
+            let advances = std::slice::from_raw_parts(gr.glyphAdvances, count).to_vec();
+            let offsets = if gr.glyphOffsets.is_null() {
+                vec![DWRITE_GLYPH_OFFSET::default(); count]
+            } else {
+                std::slice::from_raw_parts(gr.glyphOffsets, count).to_vec()
+            };
+            let face = match (*gr.fontFace).clone() {
+                Some(face) => face,
+                None => return Ok(()),
+            };
+            self.runs.lock().unwrap().push(RenderedRun {
+                x: baseline_x,
+                face,
+                em: gr.fontEmSize,
+                indices,
+                advances,
+                offsets,
+                sideways: gr.isSideways.as_bool(),
+                bidi: gr.bidiLevel,
+            });
+        }
+        Ok(())
+    }
+
+    fn DrawUnderline(
+        &self,
+        _: *const c_void,
+        _: f32,
+        _: f32,
+        _: *const DWRITE_UNDERLINE,
+        _: Ref<'_, IUnknown>,
+    ) -> windows::core::Result<()> {
+        Ok(())
+    }
+
+    fn DrawStrikethrough(
+        &self,
+        _: *const c_void,
+        _: f32,
+        _: f32,
+        _: *const DWRITE_STRIKETHROUGH,
+        _: Ref<'_, IUnknown>,
+    ) -> windows::core::Result<()> {
+        Ok(())
+    }
+
+    fn DrawInlineObject(
+        &self,
+        _: *const c_void,
+        _: f32,
+        _: f32,
+        _: Ref<'_, IDWriteInlineObject>,
+        _: BOOL,
+        _: BOOL,
+        _: Ref<'_, IUnknown>,
+    ) -> windows::core::Result<()> {
+        Ok(())
     }
 }
 
@@ -416,82 +586,144 @@ struct TextMask {
     pad: i32,
     baseline_y: i32,
     advance: f32,
+    /// DirectWrite 灰度抗锯齿覆盖率，每像素 1 字节。
     coverage: Vec<u8>,
-    /// ClearType 子像素覆盖率（R、G、B 三个通道各一份），每像素 3 字节。
-    subpixel: Vec<u8>,
+    /// 相对于起笔点与基线的像素包围盒 (min_x, top, max_x, bottom)。
     ink: (f32, f32, f32, f32),
 }
 
-fn render_text_mask(font: &Font, text: &str, px: f32) -> Option<TextMask> {
-    if text.is_empty() {
-        return None;
-    }
-    unsafe {
-        let hdc = CreateCompatibleDC(0);
-        if hdc == 0 {
-            return None;
-        }
-        let hfont = get_hfont(font, px);
-        let oldfont = SelectObject(hdc, hfont);
-        let advance = measure_text_hdc(hdc, text);
-        let mut tm: TEXTMETRICW = std::mem::zeroed();
-        GetTextMetricsW(hdc, &mut tm);
-        let pad = 3i32;
+/// 生成一段文字的灰度覆盖率蒙版：DirectWrite 负责 shaping、回退字体和字形光栅化。
+fn render_text_mask_uncached(font: &Font, text: &str, px: f32) -> Option<TextMask> {
+    let px = px.max(1.0);
+    with_dw(|dw| unsafe {
+        let format = create_text_format(dw, font, px)?;
+        let wide: Vec<u16> = text.encode_utf16().collect();
+        let layout = dw
+            .factory
+            .CreateTextLayout(&wide, &format, 1_000_000.0, 1_000_000.0)
+            .ok()?;
+        let mut tm = DWRITE_TEXT_METRICS::default();
+        layout.GetMetrics(&mut tm).ok()?;
+        let mut line_metrics = [DWRITE_LINE_METRICS::default(); 2];
+        let mut line_count = 0u32;
+        layout
+            .GetLineMetrics(Some(&mut line_metrics), &mut line_count)
+            .ok()?;
+        let (baseline, line_height) = if line_count > 0 {
+            (line_metrics[0].baseline, line_metrics[0].height)
+        } else {
+            (px * 0.8, px * 1.2)
+        };
+        let advance = tm.widthIncludingTrailingWhitespace;
+        let pad = 4i32;
+        let baseline_y = (pad as f32 + baseline).round() as i32;
         let width = (advance.ceil() as i32 + pad * 2).max(1);
-        let height = (tm.tmHeight + pad * 2).max(1);
-        let mut bmi: BITMAPINFO = std::mem::zeroed();
-        bmi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
-        bmi.bmiHeader.biWidth = width;
-        bmi.bmiHeader.biHeight = -height;
-        bmi.bmiHeader.biPlanes = 1;
-        bmi.bmiHeader.biBitCount = 32;
-        bmi.bmiHeader.biCompression = BI_RGB;
-        let mut bits: *mut c_void = std::ptr::null_mut();
-        let dib = CreateDIBSection(hdc, &bmi, DIB_RGB_COLORS, &mut bits, 0, 0);
-        if dib == 0 || bits.is_null() {
-            SelectObject(hdc, oldfont);
-            DeleteDC(hdc);
-            return None;
+        let height = (baseline_y + ((line_height - baseline).max(0.0)).ceil() as i32 + pad).max(1);
+
+        let runs = Arc::new(Mutex::new(Vec::new()));
+        {
+            let collector = RunCollector {
+                runs: runs.clone(),
+            };
+            let renderer: IDWriteTextRenderer = collector.into();
+            layout.Draw(None, &renderer, 0.0, 0.0).ok()?;
         }
-        let oldbmp = SelectObject(hdc, dib);
-        SetBkMode(hdc, OPAQUE as i32);
-        SetBkColor(hdc, 0);
-        SetTextColor(hdc, 0x00FF_FFFF);
-        let u: Vec<u16> = text.encode_utf16().collect();
-        TextOutW(hdc, pad, pad, u.as_ptr(), u.len() as i32);
-        let total = (width as usize) * (height as usize) * 4;
-        let src = std::slice::from_raw_parts(bits as *const u8, total);
+        let runs = runs.lock().ok()?.clone();
+
         let mut coverage = vec![0u8; (width as usize) * (height as usize)];
-        let mut subpixel = vec![0u8; (width as usize) * (height as usize) * 3];
+        for run in &runs {
+            if run.indices.is_empty() {
+                continue;
+            }
+            let mut glyph_run = DWRITE_GLYPH_RUN {
+                fontFace: ManuallyDrop::new(Some(run.face.clone())),
+                fontEmSize: run.em,
+                glyphCount: run.indices.len() as u32,
+                glyphIndices: run.indices.as_ptr(),
+                glyphAdvances: run.advances.as_ptr(),
+                glyphOffsets: run.offsets.as_ptr(),
+                isSideways: BOOL(run.sideways as i32),
+                bidiLevel: run.bidi,
+            };
+            let face: IDWriteFontFace2 = run.face.cast().ok()?;
+            let mut mode = DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC;
+            let mut grid_fit = DWRITE_GRID_FIT_MODE::default();
+            face.GetRecommendedRenderingMode(
+                run.em,
+                96.0,
+                96.0,
+                None,
+                false,
+                DWRITE_OUTLINE_THRESHOLD_ANTIALIASED,
+                DWRITE_MEASURING_MODE_NATURAL,
+                &dw.params,
+                &mut mode,
+                &mut grid_fit,
+            )
+            .ok()?;
+            if mode == DWRITE_RENDERING_MODE_OUTLINE {
+                mode = DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC;
+            }
+            let analysis = dw
+                .factory2
+                .CreateGlyphRunAnalysis(
+                    &glyph_run,
+                    None,
+                    mode,
+                    DWRITE_MEASURING_MODE_NATURAL,
+                    grid_fit,
+                    DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE,
+                    pad as f32 + run.x,
+                    baseline_y as f32,
+                )
+                .ok()?;
+            ManuallyDrop::drop(&mut glyph_run.fontFace);
+
+            let bounds = analysis
+                .GetAlphaTextureBounds(DWRITE_TEXTURE_ALIASED_1x1)
+                .ok()?;
+            let bw = bounds.right - bounds.left;
+            let bh = bounds.bottom - bounds.top;
+            if bw <= 0 || bh <= 0 {
+                continue;
+            }
+            let mut alpha = vec![0u8; (bw as usize) * (bh as usize)];
+            analysis
+                .CreateAlphaTexture(DWRITE_TEXTURE_ALIASED_1x1, &bounds, &mut alpha)
+                .ok()?;
+            for y in 0..bh {
+                let my = bounds.top + y;
+                if my < 0 || my >= height {
+                    continue;
+                }
+                for x in 0..bw {
+                    let mx = bounds.left + x;
+                    if mx < 0 || mx >= width {
+                        continue;
+                    }
+                    let cov = alpha[(y as usize) * (bw as usize) + x as usize];
+                    if cov != 0 {
+                        let dst = &mut coverage[(my as usize) * (width as usize) + mx as usize];
+                        *dst = (*dst).max(cov);
+                    }
+                }
+            }
+        }
+
         let mut min_x = width;
         let mut min_y = height;
         let mut max_x = -1i32;
         let mut max_y = -1i32;
-        for y in 0..height as usize {
-            for x in 0..width as usize {
-                let i = (y * width as usize + x) * 4;
-                // 32bpp DIB 的字节顺序是 B、G、R、A；ClearType 把三个子像素的覆盖率
-                // 分别写进 R/G/B 通道。按 R、G、B 顺序存下来，供逐通道混合使用。
-                let (b, g, r) = (src[i], src[i + 1], src[i + 2]);
-                let cov = r.max(g).max(b);
-                let p = y * width as usize + x;
-                coverage[p] = cov;
-                subpixel[p * 3] = r;
-                subpixel[p * 3 + 1] = g;
-                subpixel[p * 3 + 2] = b;
-                if cov > 0 {
-                    min_x = min_x.min(x as i32);
-                    min_y = min_y.min(y as i32);
-                    max_x = max_x.max(x as i32);
-                    max_y = max_y.max(y as i32);
+        for y in 0..height {
+            for x in 0..width {
+                if coverage[(y as usize) * (width as usize) + x as usize] != 0 {
+                    min_x = min_x.min(x);
+                    min_y = min_y.min(y);
+                    max_x = max_x.max(x);
+                    max_y = max_y.max(y);
                 }
             }
         }
-        SelectObject(hdc, oldbmp);
-        SelectObject(hdc, oldfont);
-        DeleteObject(dib);
-        DeleteDC(hdc);
-        let baseline_y = pad + tm.tmAscent;
         let ink = if max_x >= 0 {
             (
                 min_x as f32 - pad as f32,
@@ -509,22 +741,90 @@ fn render_text_mask(font: &Font, text: &str, px: f32) -> Option<TextMask> {
             baseline_y,
             advance,
             coverage,
-            subpixel,
             ink,
         })
+    })
+    .flatten()
+}
+
+fn render_text_mask(font: &Font, text: &str, px: f32) -> Option<Rc<TextMask>> {
+    if text.is_empty() {
+        return None;
     }
+    let px = px.max(1.0);
+    let key = (*font, text.to_string(), px.to_bits());
+    if let Some(mask) = MASK_CACHE.with(|cache| cache.borrow().get(&key).cloned()) {
+        return Some(mask);
+    }
+    let mask = Rc::new(render_text_mask_uncached(font, text, px)?);
+    MASK_CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if cache.len() >= 4096 {
+            cache.clear();
+        }
+        cache.insert(key, mask.clone());
+    });
+    Some(mask)
+}
+
+pub fn measure_text(font: &Font, text: &str, px: f32) -> f32 {
+    if text.is_empty() {
+        return 0.0;
+    }
+    match render_text_mask(font, text, px) {
+        Some(mask) => mask.advance,
+        None => text.chars().count() as f32 * px * 0.55,
+    }
+}
+
+pub fn line_metrics(font: &Font, px: f32) -> (f32, f32, f32) {
+    let px = px.max(1.0);
+    let key = (*font, px.to_bits());
+    if let Some(metrics) = METRICS_CACHE.with(|cache| cache.borrow().get(&key).copied()) {
+        return metrics;
+    }
+    let metrics = with_dw(|dw| unsafe {
+        let format = create_text_format(dw, font, px)?;
+        let sample = if font.family == "Inter" || font.family.starts_with("Segoe") {
+            "Ag"
+        } else {
+            "国"
+        };
+        let wide: Vec<u16> = sample.encode_utf16().collect();
+        let layout = dw
+            .factory
+            .CreateTextLayout(&wide, &format, 1_000_000.0, 1_000_000.0)
+            .ok()?;
+        let mut line_metrics = [DWRITE_LINE_METRICS::default(); 2];
+        let mut line_count = 0u32;
+        layout
+            .GetLineMetrics(Some(&mut line_metrics), &mut line_count)
+            .ok()?;
+        if line_count == 0 {
+            return None;
+        }
+        let ascent = line_metrics[0].baseline;
+        let height = line_metrics[0].height;
+        Some((ascent, -(height - ascent), height))
+    })
+    .flatten()
+    .unwrap_or((px * 0.8, -px * 0.2, px));
+    METRICS_CACHE.with(|cache| {
+        cache.borrow_mut().insert(key, metrics);
+    });
+    metrics
 }
 
 /// 返回相对于起笔点与基线的像素包围盒 (min_x, top, max_x, bottom)（y 向下）。
 pub fn text_bounds(font: &Font, text: &str, px: f32) -> (f32, f32, f32, f32) {
     match render_text_mask(font, text, px) {
-        Some(m) => m.ink,
+        Some(mask) => mask.ink,
         None => (0.0, 0.0, 0.0, 0.0),
     }
 }
 
-/// 按 ClearType 子像素覆盖率混合文字：R/G/B 三个子像素各自按自己的覆盖率覆盖到目标像素上。
-/// 目标像素是预乘 alpha 的 RGBA；alpha 取三个子像素覆盖率的平均值，保证半透明窗口上也不露底色。
+/// 混合文字覆盖率。目标像素是预乘 alpha 的 RGBA；3 个通道可以相同（DirectWrite
+/// 灰度抗锯齿），也可以各自不同（旧 ClearType 子像素测试）。alpha 取平均覆盖率。
 #[inline]
 pub fn blend_subpixel(data: &mut [u8], idx: usize, color: [u8; 4], cov: [u8; 3]) {
     if cov[0] == 0 && cov[1] == 0 && cov[2] == 0 {
@@ -552,6 +852,57 @@ pub fn blend_subpixel(data: &mut [u8], idx: usize, color: [u8; 4], cov: [u8; 3])
     data[idx + 3] = (sa * 255.0 + da * (1.0 - sa)).round().clamp(0.0, 255.0) as u8;
 }
 
+/// GPUI / Microsoft Terminal 推导的 gamma 校正系数表。
+fn gamma_correction_ratios(gamma: f32) -> [f32; 4] {
+    let table: [[f32; 4]; 13] = [
+        [0.0, 0.0, 0.0, 0.0],
+        [0.0166, -0.0807, 0.2227, -0.0751],
+        [0.0350, -0.1760, 0.4325, -0.1370],
+        [0.0543, -0.2821, 0.6302, -0.1876],
+        [0.0739, -0.3963, 0.8167, -0.2287],
+        [0.0933, -0.5161, 0.9926, -0.2616],
+        [0.1121, -0.6395, 1.1588, -0.2877],
+        [0.1300, -0.7649, 1.3159, -0.3080],
+        [0.1469, -0.8911, 1.4644, -0.3234],
+        [0.1627, -1.0170, 1.6051, -0.3347],
+        [0.1773, -1.1420, 1.7385, -0.3426],
+        [0.1908, -1.2652, 1.8650, -0.3476],
+        [0.2031, -1.3864, 1.9851, -0.3501],
+    ];
+    const NORM13: f32 = ((0x10000 as f64) / (255.0 * 255.0) * 4.0) as f32;
+    const NORM24: f32 = ((0x100 as f64) / (255.0) * 4.0) as f32;
+    let index = ((gamma * 10.0).round() as usize).clamp(10, 22) - 10;
+    let ratios = table[index];
+    [
+        ratios[0] / 4.0 * NORM13,
+        ratios[1] / 4.0 * NORM24,
+        ratios[2] / 4.0 * NORM13,
+        ratios[3] / 4.0 * NORM24,
+    ]
+}
+
+/// 用 DirectWrite 的 gamma / 灰度增强对比度参数修正覆盖率（与 ClipboardX 的混合一致）。
+fn coverage_lut(dw: &DWriteState, color: [u8; 4]) -> [u8; 256] {
+    let gamma = unsafe { dw.params.GetGamma() };
+    let enhanced = unsafe { dw.params1.GetGrayscaleEnhancedContrast() };
+    let ratios = gamma_correction_ratios(gamma);
+    let brightness = 0.30 * color[0] as f32 / 255.0
+        + 0.59 * color[1] as f32 / 255.0
+        + 0.11 * color[2] as f32 / 255.0;
+    let contrast = enhanced * (4.0 * (0.75 - brightness)).clamp(0.0, 1.0);
+    let brightness_adjustment = ratios[0] * brightness + ratios[1];
+    let mut lut = [0u8; 256];
+    for (value, out) in lut.iter_mut().enumerate() {
+        let alpha = value as f32 / 255.0;
+        let enhanced = alpha * (contrast + 1.0) / (alpha * contrast + 1.0);
+        let correction =
+            brightness_adjustment * enhanced + (ratios[2] * brightness + ratios[3]);
+        let corrected = enhanced + enhanced * (1.0 - enhanced) * correction;
+        *out = (corrected.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+    }
+    lut
+}
+
 /// 在基线上绘制一段文字；返回绘制后的笔位置。
 pub fn draw_text(
     pm: &mut Pixmap,
@@ -568,6 +919,11 @@ pub fn draw_text(
     let Some(mask) = render_text_mask(font, text, px) else {
         return x + measure_text(font, text, px);
     };
+    let mut identity = [0u8; 256];
+    for (i, v) in identity.iter_mut().enumerate() {
+        *v = i as u8;
+    }
+    let lut = with_dw(|dw| coverage_lut(dw, color)).unwrap_or(identity);
     let pw = pm.width() as i32;
     let ph = pm.height() as i32;
     let stride = pm.width() as usize;
@@ -584,17 +940,16 @@ pub fn draw_text(
             if tx < 0 || tx >= pw {
                 continue;
             }
-            let p = (my as usize) * (mask.width as usize) + mx as usize;
-            if mask.coverage[p] == 0 {
+            let cov = mask.coverage[(my as usize) * (mask.width as usize) + mx as usize];
+            if cov == 0 {
                 continue;
             }
-            let cov = [
-                mask.subpixel[p * 3],
-                mask.subpixel[p * 3 + 1],
-                mask.subpixel[p * 3 + 2],
-            ];
+            let adjusted = lut[cov as usize];
+            if adjusted == 0 {
+                continue;
+            }
             let idx = ((ty as usize) * stride + tx as usize) * 4;
-            blend_subpixel(data, idx, color, cov);
+            blend_subpixel(data, idx, color, [adjusted, adjusted, adjusted]);
         }
     }
     x + mask.advance
@@ -1038,7 +1393,7 @@ fn number_art(size: u32, color: [u8; 4], percent: Option<u8>, scale: u32) -> Rgb
         let mut sz = max_h as i32;
         while sz > 5 {
             let px = sz as f32;
-            let (min_x, top, max_x, bottom) = text_bounds(&f.seguisb, &text, px);
+            let (min_x, top, max_x, bottom) = text_bounds(&f.latin_bold, &text, px);
             let w = max_x - min_x;
             let h = bottom - top;
             if w <= max_w && h <= max_h {
@@ -1048,10 +1403,10 @@ fn number_art(size: u32, color: [u8; 4], percent: Option<u8>, scale: u32) -> Rgb
             sz -= 1;
         }
         let px = chosen;
-        let (min_x, top, max_x, bottom) = text_bounds(&f.seguisb, &text, px);
+        let (min_x, top, max_x, bottom) = text_bounds(&f.latin_bold, &text, px);
         let pen_x = s as f32 / 2.0 - (min_x + max_x) / 2.0;
         let baseline = s as f32 / 2.0 - (top + bottom) / 2.0;
-        draw_text(&mut pm, &f.seguisb, &text, pen_x, baseline, px, color);
+        draw_text(&mut pm, &f.latin_bold, &text, pen_x, baseline, px, color);
     }
     let mut data = resize_premul(pm.data(), s, s, size, size);
     sharpen_alpha(&mut data, 0.32, 0.68);

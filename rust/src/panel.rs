@@ -415,7 +415,7 @@ impl App {
         if let Some(fonts) = gfx::fonts() {
             gfx::draw_text_top(
                 &mut pm,
-                &fonts.yahei_bold,
+                &fonts.ui_bold,
                 &device,
                 76.0 * k,
                 18.0 * k,
@@ -424,7 +424,7 @@ impl App {
             );
             gfx::draw_text_top(
                 &mut pm,
-                &fonts.yahei,
+                &fonts.ui,
                 &mode_text,
                 76.0 * k,
                 43.0 * k,
@@ -442,7 +442,7 @@ impl App {
             }
             let cx = bx0 + bw / 2.0;
             let cy = by0 + bw / 2.0;
-            if let Some(icon_font) = &fonts.segmdl {
+            if let Some(icon_font) = &fonts.icons {
                 gfx::draw_text_center(&mut pm, icon_font, "\u{E711}", cx, cy, 11.0 * k, c.fg);
             } else {
                 let mut pb = PathBuilder::new();
@@ -467,7 +467,7 @@ impl App {
                 Some(v) => v.to_string(),
                 None => "--".to_string(),
             };
-            let num_font = &fonts.seguisb;
+            let num_font = &fonts.latin_bold;
             let num_px = 48.0 * k;
             gfx::draw_text_top(
                 &mut pm,
@@ -481,7 +481,7 @@ impl App {
             let num_w = gfx::measure_text(num_font, &text, num_px);
             gfx::draw_text_top(
                 &mut pm,
-                &fonts.segoe,
+                &fonts.latin,
                 "%",
                 16.0 * k + num_w + 6.0 * k,
                 116.0 * k,
@@ -491,7 +491,7 @@ impl App {
 
             // 状态标签（右对齐胶囊）
             let chip_px = 12.0 * k;
-            let chip_text_w = gfx::measure_text(&fonts.yahei, &status, chip_px);
+            let chip_text_w = gfx::measure_text(&fonts.ui, &status, chip_px);
             let chip_h = 24.0 * k;
             let chip_w = chip_text_w + 24.0 * k;
             let cx1 = (LOGICAL_W - 16.0) * k;
@@ -507,7 +507,7 @@ impl App {
             gfx::fill_rrect(&mut pm, cx0, cy0, chip_w, chip_h, 4.0 * k, bg);
             gfx::draw_text_center(
                 &mut pm,
-                &fonts.yahei,
+                &fonts.ui,
                 &status,
                 (cx0 + cx1) / 2.0,
                 cy0 + chip_h / 2.0,
@@ -545,7 +545,7 @@ impl App {
             if let Some(drop) = &last_drop {
                 if drop.t.len() >= 19 {
                     let extra = format!(" · 掉电 {}", &drop.t[11..]);
-                    if gfx::measure_text(&fonts.yahei, &(foot.clone() + &extra), 12.0 * k)
+                    if gfx::measure_text(&fonts.ui, &(foot.clone() + &extra), 12.0 * k)
                         < 200.0 * k
                     {
                         foot.push_str(&extra);
@@ -554,7 +554,7 @@ impl App {
             }
             gfx::draw_text_top(
                 &mut pm,
-                &fonts.yahei,
+                &fonts.ui,
                 &foot,
                 16.0 * k,
                 194.0 * k,
@@ -580,7 +580,7 @@ impl App {
                 "立即刷新"
             };
             let cy = ry0 + bh2 / 2.0;
-            if let Some(icon_font) = &fonts.segmdl {
+            if let Some(icon_font) = &fonts.icons {
                 gfx::draw_text_center(
                     &mut pm,
                     icon_font,
@@ -592,7 +592,7 @@ impl App {
                 );
                 gfx::draw_text_center(
                     &mut pm,
-                    &fonts.yahei,
+                    &fonts.ui,
                     label,
                     (rx0 + 30.0 * k + rx1) / 2.0,
                     cy,
@@ -602,7 +602,7 @@ impl App {
             } else {
                 gfx::draw_text_center(
                     &mut pm,
-                    &fonts.yahei,
+                    &fonts.ui,
                     label,
                     (rx0 + rx1) / 2.0,
                     cy,

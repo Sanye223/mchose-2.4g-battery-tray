@@ -1,32 +1,50 @@
 # 交接说明 · 2.4G 电量托盘
 
-最后更新：2026-12-29
+最后更新：2026-12-30
 
 这份文档写给接手这个仓库的人（或后续 AI 代理），用来快速了解当前状态、约定和容易踩的坑。项目规则以 [AGENTS.md](AGENTS.md) 为准，功能说明见 [README.md](README.md)（中文）与 [README.en.md](README.en.md)（English），开发细节见 [rust/README.md](rust/README.md)。
 
 ## 一句话现状
 
-**v2.4.0 已发布**，GitHub Release 为 2.4.0，没有已知的阻塞问题。本版本为电量记录窗口加入按日期折叠（默认展开最近三天）、紧凑概览卡片与更易读的记录明细字体，详见下文「最近改动：v2.4.0」。
+**v2.4.1 已发布**，GitHub Release 为 2.4.1，没有已知的阻塞问题。本版本把自绘界面的文字渲染从 GDI ClearType 换成 DirectWrite 灰度抗锯齿，中文 UI 从系统已安装字体中择优（本机 Noto Sans SC），英文 / 数字使用内嵌 Inter 精简字库（Regular / SemiBold），字重校准为 Medium 500 / SemiBold 600；详见下文「最近改动：v2.4.1」。
 
 ## 当前发布状态
 
 | 项目 | 值 |
 |---|---|
-| 版本 | v2.4.0 |
-| 主分支 HEAD | `ea0a8f1`（`release: v2.4.0 — 电量记录日期折叠与紧凑统计卡片`）及其后的文档提交（以 `git log -1` 为准） |
+| 版本 | v2.4.1 |
+| 主分支 HEAD | `release: v2.4.1 — DirectWrite 灰度字体与内嵌 Inter` 对应的发布提交及其后的文档提交（以 `git log -1` 为准） |
 | 远程 | https://github.com/Sanye223/mchose-2.4g-battery-tray （`origin`，`main`） |
-| 标签 | `v2.4.0`（附注标签 annotated tag，标签对象 `75e6326`，指向 `ea0a8f1`），已推送；v2.3.1 及更早标签不要改动 |
-| Release | https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/tag/v2.4.0 （非 draft、非 prerelease，已设为 latest；release id `502630944`） |
-| 发布附件 | `MCHOSE-Battery-Tray-v2.4.0.exe`，**991,744 字节** |
-| SHA-256 | `de4649edc343199338337d1f999d5ec24319a10f66677da6f728c9ad610aea10` |
-| 发布附件验证 | 已重新下载发布附件：991,744 字节，SHA-256 与上一致；附件 id `966002219` |
-| 本地运行文件 | `dist\2.4G电量托盘-Rust.exe`，与发布附件同哈希，正在运行（PID 30956，v2.4.0） |
+| 标签 | `v2.4.1`（附注标签 annotated tag），已推送；v2.4.0 及更早标签不要改动 |
+| Release | https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/tag/v2.4.1 （非 draft、非 prerelease，已设为 latest） |
+| 发布附件 | `MCHOSE-Battery-Tray-v2.4.1.exe`，**1,076,736 字节** |
+| SHA-256 | `3d8921a16e46cbd0bb10fc6cebb06128ab7957063b7330b2d63ae578581bf73f` |
+| 发布附件验证 | 已重新下载发布附件：1,076,736 字节，SHA-256 与上一致 |
+| 本地运行文件 | `dist\2.4G电量托盘-Rust.exe`，与发布附件同哈希，正在运行（PID 11200，v2.4.1） |
 
 本地工作目录：`C:\Users\22386\Desktop\2.4G电量托盘`。
 
 `git status` 预期干净（若 `video/` 仍存在则只有 `?? video/`）。`video/` 不要检查、修改、提交或删除，用户投稿后会自行删除。
 
-## 最近改动：v2.4.0（2026-12-29）
+## 最近改动：v2.4.1（2026-12-30）
+
+- **字体渲染方案**（参考 GXSZone/ClipboardX；完整方案笔记在桌面 `字体渲染方案-ClipboardX.md`，不进仓库）：
+  - `rust/src/gfx.rs`：移除 GDI ClearType 文字，改用 `windows` crate 的 DirectWrite 做排版与光栅化（`IDWriteTextLayout` + `IDWriteGlyphRunAnalysis`，`DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE` / `DWRITE_TEXTURE_ALIASED_1x1`）；生产 `draw_text` 按系统 `IDWriteRenderingParams1` 的 gamma 与 `GetGrayscaleEnhancedContrast()` 做 LUT 混色，模仿 ClipboardX / GPUI；字形覆盖率只有单通道，透明 / 半透明窗口无 RGB 子像素彩边。
+  - 中文 UI 字体：运行时从已安装字体按候选顺序选择（Noto Sans SC → Noto Sans CJK SC → 思源黑体 → 苹方 → HarmonyOS Sans → MiSans → 更纱黑体 → Microsoft YaHei UI → 微软雅黑 → 等线 → 文泉驿 → Inter）；本机命中 **Noto Sans SC**。
+  - 英文 / 数字：内嵌 Inter Regular / SemiBold 子集（各 96 个码位，含 ASCII 与 `→`，合计 67,172 字节），字体与 OFL 许可在 `rust/assets/fonts/`；UI 字重 Medium 500 / SemiBold 600（不再用 GDI 合成 700 粗体）。
+  - 其余 UI 文件（`menu.rs`、`panel.rs`、`history_ui.rs`、`about.rs`、`troubleshoot.rs`）只做字体字段替换（`yahei_bold→ui_bold`、`yahei→ui`、`seguisb→latin_bold`、`segoe→latin`、`segmdl→icons`）；`history_ui.rs` 列宽为适配更宽的 Inter 调整为 `col_change = 94.0k`、`col_delta = 205.0k`、`col_kind = 262.5k`。
+  - 依赖：`Cargo.toml` 增加 `windows = 0.61.3`（`Win32_Foundation`、`Win32_Graphics_DirectWrite`、`Win32_Graphics_Gdi`）与 `windows-core = 0.61.2`；保留 `windows-sys 0.52` 处理其余 Win32。
+- **验证**：
+  - `cargo test` **32 项全过**（字体改造未新增单测）；`cargo check --features png-tools` 通过；`cargo build --release` 无警告；`--version` 输出 `2.4G 电量托盘 Rust 版 2.4.1`，FileVersion / ProductVersion 均为 `2.4.1.0`，图标资源存在。
+  - 隔离实例实拍（650×825 历史、450×623 菜单、450×295 面板）对比 v2.4.0 旧版：新版 DirectWrite 灰度无彩边、笔画更匀；精简前后 12 张预览逐字节一致，与完整 Inter 四字重版 3 张实拍逐像素 0 差异。
+  - 性能 / 占用（隔离实例、Release、3 次中位数，2K@125%）：启动到窗口可见变化在噪声内（历史 +0.39%、面板 −1.50%、菜单 +0.34%）；Working Set：空闲 12.22→14.09 MB、历史打开 20.13→22.29 MB、面板 20.39→22.54 MB、菜单 22.56→24.40 MB；Private 相应 +0.45–0.64 MB；连续 80 次悬停 CPU：历史 1187.5→468.8 ms（−60.5%）、菜单 234.4→140.6 ms（−40.0%）；空闲 6 秒 CPU 均低于计时精度。
+  - exe：991,744 → 1,076,736 字节（+84,992 字节，约 +8.6%，主要来自 DirectWrite 文本系统与 Inter 子集；完整四字重曾达 2,678,784 字节，已精简掉 Medium / Bold 及未用码位）。
+  - 隔离实例实拍（真实鼠标只读轮询，未写 DPI）：面板（450×295）、关于（475×343，显示版本 v2.4.1）、鼠标识别不到？（775×425）截图已更新；菜单 / 子菜单 / 历史窗口 / 浅色 / 折叠效果由 v2.4.1 `--preview-ui` 生成。
+  - **用户已确认采用该字体外观**，并已生成完整方案笔记到桌面。真实鼠标仅只读轮询（新实例日志显示读到 83%，USB / 2.4G 档位 1），未做任何实时 DPI 写入。
+- **版本号与部署**：`2.4.1` 已同步到 `rust/Cargo.toml`、`rust/Cargo.lock`、`rust/assets/app.rc`（`2.4.1.0`）、两份根 README（徽章、下载名、CLI 示例、更新日志）与 `rust/README.md`；旧 dist 实例 PID 30956 已停止，复制到 `dist\` 并启动新实例 PID 11200；dist 与 `target\release` 均为 1,076,736 字节、SHA-256 同上。
+- **文档**：README 中英文、`rust/README.md`、`AGENTS.md` 均更新为 DirectWrite 灰度 + 系统择优中文字体 + 内嵌 Inter；`rust/docs/` 里菜单、子菜单、历史窗口、浅色历史、折叠效果预览与面板、关于、鼠标识别不到？实拍共 8 张截图已更新；`font-compare/`（对比截图与 `benchmark.md`）保留为本地未跟踪交付物，不纳入 git。
+
+## 历史改动：v2.4.0（2026-12-29）
 
 - **电量记录按日期折叠**（`rust/src/history_ui.rs`）：
   - 点击日期标题整行即可折叠 / 展开该日明细，左侧自绘箭头指示当前状态（展开向下、折叠向右）。
@@ -70,11 +88,11 @@
 - `LICENSE` 文件仍为上游历史版权信息，未改；如需修改先征询用户。
 - **截图与文档**：`rust/docs/menu.png` 重新生成（含「关于 v2.2.2」）；`rust/docs/about.png` 为本机实机截图（含「发布仓库：GitHub.com」与满电图标）。版本号 `2.2.2` 已同步到 `rust/Cargo.toml`、`rust/Cargo.lock`、`rust/assets/app.rc`（文件 / 产品版本 `2.2.2.0`）、两份根 README（徽章、下载名、CLI 示例、更新日志）与 `rust/README.md`。
 
-v2.4.0 的日期折叠、紧凑卡片与记录明细字体，v2.3.1 的 DPI 刷新改进，v2.3.0 的新窗口与菜单渲染缓存，v2.2.2 的松开触发与关于窗口，v2.2.1 的光标修复与 v2.2.0 及更早的内容（自绘现代菜单、电量记录窗口、统计口径、ClearType 字体优化、双语 README）仍在，不要回退。完整版本历史见 `git log` 与 GitHub Releases。
+v2.4.1 的 DirectWrite 灰度字体与内嵌 Inter，v2.4.0 的日期折叠、紧凑卡片与记录明细，v2.3.1 的 DPI 刷新改进，v2.3.0 的新窗口与菜单渲染缓存，v2.2.2 的松开触发与关于窗口，v2.2.1 的光标修复与 v2.2.0 及更早的内容（自绘现代菜单、电量记录窗口、统计口径、双语 README）仍在，不要回退。完整版本历史见 `git log` 与 GitHub Releases。
 
 ## 功能与架构速览
 
-纯 Win32（`windows-sys` 0.52）+ `tiny-skia` 自绘界面，GDI ClearType 生成文字子像素蒙版；单个 Rust crate，位于 `rust/`，二进制名 `mchose-battery-tray`。
+纯 Win32（`windows-sys` 0.52）+ `tiny-skia` 自绘界面，DirectWrite 排版并生成灰度文字覆盖率蒙版（按系统 gamma / 增强对比度 LUT 混色）；单个 Rust crate，位于 `rust/`，二进制名 `mchose-battery-tray`。
 
 | 路径 | 职责 |
 |---|---|
@@ -85,13 +103,14 @@ v2.4.0 的日期折叠、紧凑卡片与记录明细字体，v2.3.1 的 DPI 刷�
 | `rust/src/panel.rs` | 左键电量面板 |
 | `rust/src/about.rs` | 关于窗口（版本、简介、发布仓库链接、满电鼠标图标、深浅色） |
 | `rust/src/troubleshoot.rs` | 「鼠标识别不到？」窗口：排查提示词复制、仓库链接、深浅色 |
-| `rust/src/gfx.rs` | tiny-skia 图形、GDI 字体缓存、ClearType 蒙版、托盘图标、模糊 |
+| `rust/src/gfx.rs` | tiny-skia 图形、DirectWrite 文字排版 / 灰度蒙版与缓存、托盘图标、模糊 |
 | `rust/src/hid.rs` | SetupAPI/HID 枚举、电量与 DPI 协议（协议敏感） |
 | `rust/src/config.rs` | `tray.json` / `history.json` 兼容读写与过滤阈值 |
 | `rust/src/win_util.rs` | DPI、图标、截图、分层窗口、主题、自启、托盘辅助 |
 | `rust/src/util.rs` | 数据目录覆盖、时间、日志、宽字符 |
 | `rust/src/preview.rs` | 仅 `png-tools` 特性：离屏预览与开发截屏 |
 | `rust/docs/` | 协议笔记与 README 用的界面截图 |
+| `rust/assets/fonts/` | 内嵌 Inter Regular / SemiBold 子集（96 个码位）与 OFL 许可 |
 
 统计口径（用户明确要求，不要擅自改）：
 
@@ -122,7 +141,7 @@ cargo run --release --features png-tools -- --preview-ui "$env:TEMP\mchose-previ
 
 其他 `png-tools` 工具：`--capture-rect`、`--dump-icons`。
 
-**注意**：`cargo run --release --features png-tools` 会把 `rust\target\release\mchose-battery-tray.exe` 覆盖成带 `png-tools` 的开发构建，与正式发布文件不同。发新版本前务必重新运行 `cargo build --release`，并用 `--version`、文件版本、文件大小、哈希核对，不要直接拿预览构建发布。当前 `target\release\mchose-battery-tray.exe` 与 `dist` 均为正式版 v2.4.0（991,744 字节，SHA-256 以 `de4649ed` 开头）。
+**注意**：`cargo run --release --features png-tools` 会把 `rust\target\release\mchose-battery-tray.exe` 覆盖成带 `png-tools` 的开发构建，与正式发布文件不同。发新版本前务必重新运行 `cargo build --release`，并用 `--version`、文件版本、文件大小、哈希核对，不要直接拿预览构建发布。当前 `target\release\mchose-battery-tray.exe` 与 `dist` 均为正式版 v2.4.1（1,076,736 字节，SHA-256 以 `3d8921a1` 开头）。
 
 ## 隔离测试与真实数据保护
 
@@ -178,7 +197,7 @@ GitHub 账号 `Sanye223`，本机凭据由 Git Credential Manager 提供（`git 
 ## 接手后建议先做的事
 
 1. 读 `AGENTS.md`（规则）、`README.md`（用户视角）和本文件。
-2. `git status` / `git log -5 --oneline --decorate` 确认在 `v2.4.0` 对应提交或之后的新提交；不要误处理 `video/`。
+2. `git status` / `git log -5 --oneline --decorate` 确认在 `v2.4.1` 对应提交或之后的新提交；不要误处理 `video/`。
 3. 如需改代码：先 `cargo test`，改完再测；涉及 UI 时重新生成 `rust/docs/` 截图并同步两份 README。
-4. 如用户要发新版本：按上面的发布流程走，不要复用 v2.4.0 的标签或资产。
+4. 如用户要发新版本：按上面的发布流程走，不要复用 v2.4.1 的标签或资产。
 5. 如用户要处理视频：先看本地 `video/HANDOFF.md`，上传由用户完成。

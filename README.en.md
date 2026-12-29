@@ -8,13 +8,13 @@
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4" alt="Windows 10/11">
   <img src="https://img.shields.io/badge/language-Rust-DEA584" alt="Rust">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT">
-  <a href="https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest"><img src="https://img.shields.io/badge/release-v2.4.0-blue" alt="release v2.4.0"></a>
+  <a href="https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest"><img src="https://img.shields.io/badge/release-v2.4.1-blue" alt="release v2.4.1"></a>
   <img src="https://img.shields.io/badge/verified%20on-MCHOSE%20A7%20Pro-orange" alt="A7 Pro">
 </p>
 
 A Windows tray utility that needs no vendor suite: it keeps your MCHOSE wireless mouse battery level in the notification area, and also supports switching DPI profiles, starting with Windows and viewing a day-by-day battery history. All communication goes through the vendor-defined HID channel of the official firmware, so there is no need to install MCHOSE M HUB.
 
-**v2.4.0 is a Rust rewrite** (since v2.1.0): a single ~0.95 MiB exe with no Python or VC runtime dependency. Configuration and battery history are fully compatible with the previous Python version and reuse the data under `%APPDATA%\MchoseBattery`.
+**v2.4.1 is a Rust rewrite** (since v2.1.0): a single ~1.03 MiB exe with no Python or VC runtime dependency. Configuration and battery history are fully compatible with the previous Python version and reuse the data under `%APPDATA%\MchoseBattery`.
 
 <p align="center">
   <img src="rust/docs/panel.png" width="330" alt="Battery panel">
@@ -32,9 +32,15 @@ A Windows tray utility that needs no vendor suite: it keeps your MCHOSE wireless
 
 ## 📦 Download
 
-Download `MCHOSE-Battery-Tray-v2.4.0.exe` from [Releases](https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest) and double-click to run. The app makes no network connections; data is stored only under `%APPDATA%\MchoseBattery`.
+Download `MCHOSE-Battery-Tray-v2.4.1.exe` from [Releases](https://github.com/Sanye223/mchose-2.4g-battery-tray/releases/latest) and double-click to run. The app makes no network connections; data is stored only under `%APPDATA%\MchoseBattery`.
 
 > The old Python version (v1.0.x) is still available in earlier Releases. The current main branch is the Rust rewrite.
+
+## ✨ What's new in v2.4.1
+
+- **New text rendering pipeline**: all custom-drawn UI now uses DirectWrite grayscale antialiasing instead of RGB-fringed ClearType on transparent / translucent windows. Glyphs are blended with the system gamma and enhanced contrast, cached at four horizontal subpixel positions, and look cleaner and more even at small sizes.
+- **CJK chosen from installed fonts, embedded Inter for Latin and numerals**: the UI family is resolved at runtime by priority from installed fonts (Noto Sans SC → Source Han Sans → PingFang → HarmonyOS / MiSans / Sarasa → Microsoft YaHei UI → …; Noto Sans SC on this machine). Latin and digits use a lean embedded Inter (Regular / SemiBold, only the 96 codepoints the UI uses). Weights are calibrated to Medium 500 / SemiBold 600 to avoid blurry synthetic bold at small sizes on Windows.
+- **Smaller and faster**: the lean font resources add only about 83 KB (exe 991,744 → 1,076,736 bytes). Launch time is essentially unchanged, idle memory grows by about 2 MB, and repeated hover redraws use much less CPU (history list about −60%, context menu about −40%).
 
 ## ✨ What's new in v2.4.0
 
@@ -94,6 +100,10 @@ Download `MCHOSE-Battery-Tray-v2.4.0.exe` from [Releases](https://github.com/San
 - Supported controls: mouse wheel, scrollbar drag, arrow keys / PageUp / PageDown / Home / End, and Esc to close.
 - History dirty-data filtering, confirmation on large jumps and silent baseline updates for large gaps — the same logic as the previous version.
 
+**Text rendering**
+
+- All custom-drawn UI uses DirectWrite grayscale antialiasing. The CJK family is chosen by priority from installed fonts (Noto Sans SC / Source Han Sans / Microsoft YaHei UI / …; Noto Sans SC here); Latin and numerals use the embedded lean Inter (Regular / SemiBold) with Medium / SemiBold weights. Blending follows the system gamma and enhanced contrast, so transparent windows have no RGB fringes.
+
 **Other**
 
 - Single-instance mutex, automatic tray icon recreation after Explorer restarts, Per-Monitor V2 DPI awareness.
@@ -120,14 +130,14 @@ Download `MCHOSE-Battery-Tray-v2.4.0.exe` from [Releases](https://github.com/San
 Command-line options (for troubleshooting):
 
 ```bat
-MCHOSE-Battery-Tray-v2.4.0.exe --cli          :: read battery once and exit
-MCHOSE-Battery-Tray-v2.4.0.exe --panel        :: start and open the panel
-MCHOSE-Battery-Tray-v2.4.0.exe --history      :: start and open the history window
-MCHOSE-Battery-Tray-v2.4.0.exe --menu         :: start and open the context menu
-MCHOSE-Battery-Tray-v2.4.0.exe --scan         :: list candidate HID interfaces and raw replies
-MCHOSE-Battery-Tray-v2.4.0.exe --dpi          :: read DPI configuration
-MCHOSE-Battery-Tray-v2.4.0.exe --set-dpi N    :: switch to profile N (0-5)
-MCHOSE-Battery-Tray-v2.4.0.exe --version      :: print the version
+MCHOSE-Battery-Tray-v2.4.1.exe --cli          :: read battery once and exit
+MCHOSE-Battery-Tray-v2.4.1.exe --panel        :: start and open the panel
+MCHOSE-Battery-Tray-v2.4.1.exe --history      :: start and open the history window
+MCHOSE-Battery-Tray-v2.4.1.exe --menu         :: start and open the context menu
+MCHOSE-Battery-Tray-v2.4.1.exe --scan         :: list candidate HID interfaces and raw replies
+MCHOSE-Battery-Tray-v2.4.1.exe --dpi          :: read DPI configuration
+MCHOSE-Battery-Tray-v2.4.1.exe --set-dpi N    :: switch to profile N (0-5)
+MCHOSE-Battery-Tray-v2.4.1.exe --version      :: print the version
 ```
 
 ## 🗂 Data location

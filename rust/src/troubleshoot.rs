@@ -425,7 +425,7 @@ impl App {
         let tx = m + tile + 14.0 * k;
         gfx::draw_text_top(
             &mut pm,
-            &fonts.yahei_bold,
+            &fonts.ui_bold,
             "鼠标识别不到？",
             tx,
             24.0 * k,
@@ -434,7 +434,7 @@ impl App {
         );
         gfx::draw_text_top(
             &mut pm,
-            &fonts.yahei,
+            &fonts.ui,
             "先确认连接，再让 AI Agent 帮你排查；也可为社区提交新鼠标适配。",
             tx,
             56.0 * k,
@@ -452,7 +452,7 @@ impl App {
         for (i, s) in steps.iter().enumerate() {
             gfx::draw_text_top(
                 &mut pm,
-                &fonts.yahei,
+                &fonts.ui,
                 s,
                 m,
                 104.0 * k + i as f32 * 28.0 * k,
@@ -464,7 +464,7 @@ impl App {
         // 贡献与隐私说明
         gfx::draw_text_top(
             &mut pm,
-            &fonts.yahei,
+            &fonts.ui,
             "提示词会引导 Agent 只读排查、参考同类开源项目；如需适配新型号，",
             m,
             196.0 * k,
@@ -473,7 +473,7 @@ impl App {
         );
         gfx::draw_text_top(
             &mut pm,
-            &fonts.yahei,
+            &fonts.ui,
             "会在你同意后再向公开仓库提交 PR。提示词不含你的电量记录或账号信息。",
             m,
             218.0 * k,
@@ -482,7 +482,7 @@ impl App {
         );
         gfx::draw_text_top(
             &mut pm,
-            &fonts.yahei,
+            &fonts.ui,
             "提示词已包含 6 个同类开源项目链接与贡献指引。",
             m,
             240.0 * k,
@@ -532,7 +532,7 @@ impl App {
         gfx::fill_rrect(&mut pm, copy_x0, btn_y0, copy_w, btn_h, 7.0 * k, primary);
         gfx::draw_text_center(
             &mut pm,
-            &fonts.yahei_bold,
+            &fonts.ui_bold,
             "复制排查提示词",
             (copy_x0 + copy_x1) / 2.0,
             btn_cy,
@@ -546,7 +546,7 @@ impl App {
         gfx::stroke_rrect(&mut pm, repo_x0, btn_y0, repo_w, btn_h, 7.0 * k, 1.0, c.line);
         gfx::draw_text_center(
             &mut pm,
-            &fonts.yahei,
+            &fonts.ui,
             "打开 GitHub 仓库",
             (repo_x0 + repo_x1) / 2.0,
             btn_cy,
@@ -560,7 +560,7 @@ impl App {
         gfx::stroke_rrect(&mut pm, close_x0, btn_y0, close_w, btn_h, 7.0 * k, 1.0, c.line);
         gfx::draw_text_center(
             &mut pm,
-            &fonts.yahei,
+            &fonts.ui,
             "关闭",
             (close_x0 + close_x1) / 2.0,
             btn_cy,
@@ -573,7 +573,7 @@ impl App {
         if notice == NOTICE_COPIED {
             gfx::draw_text_center(
                 &mut pm,
-                &fonts.yahei,
+                &fonts.ui,
                 "已复制到剪贴板",
                 status_cx,
                 btn_cy,
@@ -583,7 +583,7 @@ impl App {
         } else if notice == NOTICE_FAILED {
             gfx::draw_text_center(
                 &mut pm,
-                &fonts.yahei,
+                &fonts.ui,
                 "复制失败，请重试",
                 status_cx,
                 btn_cy,

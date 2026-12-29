@@ -6,7 +6,7 @@ Guidance for AI coding agents working in this repository. Apply it to the whole 
 
 MCHOSE 2.4G Battery Tray is a Windows 10/11 x64 notification-area utility written in Rust. It shows the battery level of MCHOSE wireless mice and provides DPI profile switching, refresh-interval and low-battery settings, tray icon styles, autostart, and a battery history window.
 
-- Windows-only. The UI is custom-drawn with pure Win32 (`windows-sys` 0.52) + `tiny-skia`; text is rendered via GDI ClearType into subpixel masks.
+- Windows-only. The UI is custom-drawn with pure Win32 (`windows-sys` 0.52) + `tiny-skia`; text is laid out and rasterized with DirectWrite into grayscale coverage masks, blended with a system gamma / enhanced-contrast LUT.
 - One Rust crate in `rust/`; binary name `mchose-battery-tray`; Rust edition 2021.
 - Current version is defined in `rust/Cargo.toml` (check there before changing it).
 - No network access, telemetry, installer, or elevated privileges. User data lives in `%APPDATA%\MchoseBattery\` (`tray.json`, `history.json`, `tray.log`, `crash.log`).
@@ -24,6 +24,7 @@ MCHOSE 2.4G Battery Tray is a Windows 10/11 x64 notification-area utility writte
 | `rust/Cargo.toml`, `rust/Cargo.lock` | Package manifest and pinned dependencies |
 | `rust/build.rs` | Locates `rc.exe`, compiles and links the Win32 resource script |
 | `rust/assets/` | Icon, manifest and `app.rc` (version resource) |
+| `rust/assets/fonts/` | Embedded Inter Regular / SemiBold subsets (96 codepoints) and their OFL license |
 | `rust/src/main.rs` | Entry point, CLI flags, single-instance mutex, panic hook |
 | `rust/src/app.rs` | Tray host window, polling state machine, recording rules, menu commands |
 | `rust/src/menu.rs` | Custom-drawn modern context menu (layout, hit-testing, rendering, submenus) |
@@ -31,7 +32,7 @@ MCHOSE 2.4G Battery Tray is a Windows 10/11 x64 notification-area utility writte
 | `rust/src/panel.rs` | Left-click battery panel |
 | `rust/src/about.rs` | About window (version, description, GitHub link) |
 | `rust/src/troubleshoot.rs` | "鼠标识别不到？" window: troubleshooting prompt, clipboard copy, repo link |
-| `rust/src/gfx.rs` | tiny-skia drawing, GDI font cache and ClearType masks, tray icons, blur |
+| `rust/src/gfx.rs` | tiny-skia drawing, DirectWrite text layout / grayscale masks and caches, tray icons, blur |
 | `rust/src/hid.rs` | SetupAPI/HID enumeration, battery and DPI protocol |
 | `rust/src/config.rs` | `tray.json` / `history.json` compatible load/save and limits |
 | `rust/src/win_util.rs` | DPI, icons, screen capture, layered windows, theme, autostart, tray helpers |
@@ -119,7 +120,7 @@ Do not modify or delete the user's real `%APPDATA%\MchoseBattery` data or logs, 
 ## UI and code conventions
 
 - All UI is custom-drawn. Logical sizes are multiplied by the DPI scale `k`; keep hit-test rectangles, scrollbar bounds and row layout in sync with what is rendered. `layout_menu` unit tests cover work-area flipping and hit geometry.
-- Use the `gfx::draw_text*` helpers. Text is GDI ClearType subpixel coverage blended per R/G/B channel over premultiplied RGBA; `gfx::text_bounds` uses grayscale ink bounds. Do not bypass this with raw GDI text calls.
+- Use the `gfx::draw_text*` helpers. Text is DirectWrite grayscale coverage (no RGB subpixel) blended with a gamma / enhanced-contrast LUT over premultiplied RGBA; `gfx::text_bounds` uses ink bounds. Do not bypass this with raw GDI or DirectWrite text calls. The UI family is chosen at runtime from installed-font candidates (Noto Sans SC → … → Microsoft YaHei UI → … → Inter); Latin/numeral text uses the embedded Inter Regular / SemiBold subsets; UI weights are Medium 500 / SemiBold 600.
 - Every custom palette (menu, history window, panel) has light and dark branches — add new colors to both.
 - History statistics are user-visible and intentional: `charge_cycle_count` counts one charge cycle per "charging rise → first drop after unplug"; `discharged_percent` sums drops only and cycles are `discharged / 100`. Don't change these semantics unless explicitly requested. Recording thresholds live in `src/config.rs` (`MAX_HISTORY`, `MAX_JUMP`, `RECORD_MAX_DELTA`) and `App::handle_battery` in `src/app.rs`.
 - Unit tests live in `#[cfg(test)] mod tests` beside the code (`app`, `config`, `gfx`, `hid`, `history_ui`, `menu`, `panel`, `about`, `troubleshoot`). Add pure-logic tests for parsers, statistics, blending, geometry, DPI stage selection and click-on-release behavior. Run `cargo test` before reporting done.
